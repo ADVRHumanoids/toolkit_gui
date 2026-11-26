@@ -134,7 +134,14 @@ class MarkerDisplay : public Display
             sub_ = node->create_subscription<visualization_msgs::msg::MarkerArray>(
               topic_, qos(rclcpp::QoS(5)), [this](visualization_msgs::msg::MarkerArray::SharedPtr msg) {
                   received();
+                  bool back = false;
+                  for (const auto& m : msg->markers) {
+                      back |= wentBack(m.header.stamp);
+                  }
                   std::lock_guard<std::mutex> lock(mutex_);
+                  if (back) {
+                      inbox_.clear();
+                  }
                   for (auto& m : msg->markers) {
                       inbox_.push_back(std::move(m));
                   }
@@ -143,7 +150,11 @@ class MarkerDisplay : public Display
             sub_ = node->create_subscription<Marker>(topic_, qos(rclcpp::QoS(5)),
                                                      [this](Marker::SharedPtr msg) {
                                                          received();
+                                                         const bool back = wentBack(msg->header.stamp);
                                                          std::lock_guard<std::mutex> lock(mutex_);
+                                                         if (back) {
+                                                             inbox_.clear();
+                                                         }
                                                          inbox_.push_back(std::move(*msg));
                                                      });
         }
@@ -154,6 +165,12 @@ class MarkerDisplay : public Display
         std::lock_guard<std::mutex> lock(mutex_);
         inbox_.clear();
         items_.clear();
+    }
+
+    void restart() override
+    {
+        items_.clear();
+        picked_ = -1;
     }
 
     void settings() override

@@ -88,10 +88,6 @@ class PointCloudDisplay : public Display
             return;
         }
         const double newest = items_.back().stamp;
-        // Time went back (bag restarted): the older clouds are from another run.
-        while (items_.size() > 1 && items_.front().stamp > newest + 1.0) {
-            items_.pop_front();
-        }
         if (decay_ <= 0.0f) {
             while (items_.size() > 1) {
                 items_.pop_front();
@@ -159,6 +155,8 @@ class PointCloudDisplay : public Display
         inbox_.clear();
         items_.clear();
     }
+
+    void restart() override { items_.clear(); }
 
     void settings() override
     {
@@ -243,7 +241,11 @@ class PointCloudDisplay : public Display
         if (item.cpu.empty()) {
             return;
         }
+        const bool back = wentBack(msg.header.stamp);
         std::lock_guard<std::mutex> lock(mutex_);
+        if (back) {
+            inbox_.clear();
+        }
         inbox_.push_back(std::move(item));
         if (inbox_.size() > 100) {
             inbox_.pop_front();

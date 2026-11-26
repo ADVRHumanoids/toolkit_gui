@@ -55,11 +55,22 @@ class Display
     void start(const rclcpp::Node::SharedPtr& node);
     // Common controls (enable, topic, status) and settings(). Render thread.
     void panel(const Context& ctx);
-    // Takes received data, uploads and draws it. Render thread, only while enabled.
-    virtual void draw(Scene& scene, const Context& ctx) = 0;
+    // Restarts if the stamps went back, then draws. Render thread, only while enabled.
+    void render(Scene& scene, const Context& ctx)
+    {
+        if (restart_.exchange(false)) {
+            RCLCPP_INFO(ctx.node->get_logger(), "%s: stamps went back, dropping older data", name_.c_str());
+            restart();
+        }
+        draw(scene, ctx);
+    }
     bool enabled() const { return enabled_; }
 
   protected:
+    // Takes received data, uploads and draws it.
+    virtual void draw(Scene& scene, const Context& ctx) = 0;
+    // Drops data kept from before the stamps went back. Render thread.
+    virtual void restart() {}
     virtual void subscribe(const rclcpp::Node::SharedPtr& node) { (void)node; }
     // Drops all data. Callbacks MAY run concurrently: lock mutex_.
     virtual void clear() {}
@@ -68,6 +79,9 @@ class Display
 
     // QoS of the config (reliability, durability, depth) over the display's default.
     rclcpp::QoS qos(rclcpp::QoS fallback) const;
+    // Callback thread: whether the stamp went back over 1 s from the newest (a log replayed
+    // again); then render() calls restart() before the next draw. Zero stamps are ignored.
+    bool wentBack(const rclcpp::Time& stamp);
     void received() { ++count_, last_ns_ = std::chrono::steady_clock::now().time_since_epoch().count(); }
 
     YAML::Node cfg_;
@@ -83,6 +97,8 @@ class Display
     rclcpp::Node::SharedPtr node_;
     std::atomic<std::uint64_t> count_{ 0 };
     std::atomic<std::int64_t> last_ns_{ 0 };
+    std::atomic<std::int64_t> newest_stamp_ns_{ 0 };
+    std::atomic<bool> restart_{ false };
     char topic_buf_[256] = {};
 };
 

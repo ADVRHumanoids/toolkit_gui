@@ -230,7 +230,7 @@ int main(int argc, char** argv)
             scene.begin(width, height, view, yaw_offset, background);
             for (auto& d : displays) {
                 if (d->enabled()) {
-                    d->draw(scene, ctx);
+                    d->render(scene, ctx);
                 }
             }
             scene.flushLabels(ImGui::GetBackgroundDrawList());

@@ -57,6 +57,23 @@ void Display::start(const rclcpp::Node::SharedPtr& node)
     }
 }
 
+bool Display::wentBack(const rclcpp::Time& stamp)
+{
+    const std::int64_t ns = stamp.nanoseconds();
+    if (ns == 0) {
+        return false;
+    }
+    if (ns < newest_stamp_ns_.load() - 1'000'000'000) {
+        newest_stamp_ns_ = ns;
+        restart_ = true;
+        return true;
+    }
+    if (ns > newest_stamp_ns_.load()) {
+        newest_stamp_ns_ = ns;
+    }
+    return false;
+}
+
 rclcpp::QoS Display::qos(rclcpp::QoS fallback) const
 {
     const auto q = cfg_["qos"];
@@ -357,7 +374,11 @@ class OdometryDisplay : public Display
               pose.rotate(Eigen::Quaternionf(p.orientation.w, p.orientation.x, p.orientation.y,
                                              p.orientation.z)
                             .normalized());
+              const bool back = wentBack(msg->header.stamp);
               std::lock_guard<std::mutex> lock(mutex_);
+              if (back) {
+                  inbox_.clear();
+              }
               inbox_.push_back({ Placement{ msg->header.frame_id, msg->header.stamp }, pose });
               if (inbox_.size() > 1000) {
                   inbox_.pop_front();
@@ -369,6 +390,12 @@ class OdometryDisplay : public Display
     {
         std::lock_guard<std::mutex> lock(mutex_);
         inbox_.clear();
+        waiting_.clear();
+        poses_.clear();
+    }
+
+    void restart() override
+    {
         waiting_.clear();
         poses_.clear();
     }
