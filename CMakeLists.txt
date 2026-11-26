@@ -94,6 +94,7 @@ add_executable(
     src/config.cpp
     src/scene.cpp
     src/tf_cache.cpp
+    src/recorder.cpp
     src/displays/basic.cpp
     src/displays/point_cloud.cpp
     src/displays/grid_map.cpp

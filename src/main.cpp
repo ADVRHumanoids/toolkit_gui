@@ -4,10 +4,12 @@
 //
 // Parameters: preset (name or path), fixed_frame, follow_frame, view_focal ([x, y, z]),
 // view_distance, enable.<Display> (bool), topic.<Display> (string), screenshot (.ppm written
-// after screenshot_after seconds, then exit).
+// after screenshot_after seconds, then exit), record_dir and record_fps (the record button: an
+// .mp4 of the window, encoded by ffmpeg), record (start recording at once).
 #include "config.hpp"
 #include "displays/display.hpp"
 #include "scene.hpp"
+#include "recorder.hpp"
 #include "tf_cache.hpp"
 
 #include <GL/glew.h>
@@ -20,10 +22,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <ctime>
 #include <cstdio>
 #include <fstream>
 #include <map>
 #include <thread>
+#include <utility>
 
 namespace {
 
@@ -106,6 +111,10 @@ int main(int argc, char** argv)
     }
     const auto screenshot = param<std::string>(*node, "screenshot", "");
     const double screenshot_after = param<double>(*node, "screenshot_after", 10.0);
+    const char* home = std::getenv("HOME");
+    const auto record_dir = param<std::string>(*node, "record_dir", home ? home : ".");
+    const auto record_fps = static_cast<int>(param<std::int64_t>(*node, "record_fps", 30));
+    bool record_now = param<bool>(*node, "record", false);
 
     TfCache tf(node);
     std::vector<std::unique_ptr<Display>> displays;
@@ -172,6 +181,8 @@ int main(int argc, char** argv)
         std::vector<std::string> frames;
         bool click_in_view = false;
         auto frames_at = started - std::chrono::seconds(10);
+        Recorder recorder;
+        const bool can_record = Recorder::available();
 
         while (!glfwWindowShouldClose(window) && rclcpp::ok()) {
             glfwPollEvents();
@@ -261,6 +272,36 @@ int main(int argc, char** argv)
                 ImGui::TextDisabled("%.0f fps, %s time %.1f", io.Framerate,
                                     node->get_parameter("use_sim_time").as_bool() ? "sim" : "wall",
                                     node->now().seconds());
+                if (!can_record) {
+                    ImGui::TextDisabled("record: ffmpeg not found");
+                } else if (!recorder.active()) {
+                    if (ImGui::Button("record") || std::exchange(record_now, false)) {
+                        char stamp[32];
+                        const std::time_t now = std::time(nullptr);
+                        std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", std::localtime(&now));
+                        const auto path = record_dir + "/lio_viz_" + stamp + ".mp4";
+                        if (recorder.start(path, width, height, record_fps)) {
+                            RCLCPP_INFO(log, "Recording %s", path.c_str());
+                        }
+                    }
+                    if (!recorder.path().empty()) {
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("%s", recorder.error().empty() ? recorder.path().c_str()
+                                                                           : recorder.error().c_str());
+                    }
+                } else {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.7f, 0.1f, 0.1f, 1.0f));
+                    const bool stop = ImGui::Button("stop");
+                    ImGui::PopStyleColor();
+                    ImGui::SameLine();
+                    const int t = static_cast<int>(recorder.seconds());
+                    ImGui::Text("REC %02d:%02d%s", t / 60, t % 60,
+                                recorder.dropped() ? " (frames dropped: ffmpeg behind)" : "");
+                    if (stop) {
+                        recorder.stop();
+                        RCLCPP_INFO(log, "Wrote %s", recorder.path().c_str());
+                    }
+                }
             }
             ImGui::Separator();
             for (auto& d : displays) {
@@ -270,6 +311,7 @@ int main(int argc, char** argv)
 
             ImGui::Render();
             ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+            recorder.capture(width, height);
             if (!screenshot.empty() &&
                 std::chrono::steady_clock::now() - started > std::chrono::duration<double>(screenshot_after)) {
                 writePpm(screenshot, width, height);
