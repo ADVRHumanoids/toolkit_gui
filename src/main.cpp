@@ -53,6 +53,12 @@ void writePpm(const std::string& path, int width, int height)
     }
 }
 
+// In [-pi, pi].
+float wrapAngle(float a)
+{
+    return std::remainder(a, 2.0f * 3.14159265358979f);
+}
+
 bool frameCombo(const char* label, std::string& frame, const std::vector<std::string>& frames, bool none)
 {
     bool changed = false;
@@ -96,6 +102,7 @@ int main(int argc, char** argv)
         preset.camera.focal = Vec3(focal[0], focal[1], focal[2]);
     }
     preset.camera.distance = static_cast<float>(param<double>(*node, "view_distance", preset.camera.distance));
+    preset.camera.yaw = wrapAngle(preset.camera.yaw);
     std::map<std::string, bool> enable;
     std::map<std::string, std::string> topic;
     node->get_parameters("enable", enable);
@@ -251,7 +258,7 @@ int main(int argc, char** argv)
                     const Vec3 right = v.block<1, 3>(0, 0).transpose(), up = v.block<1, 3>(1, 0).transpose();
                     camera.focal += (-d.x * right + d.y * up) * s;
                 } else if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-                    camera.yaw -= d.x * 0.005f;
+                    camera.yaw = wrapAngle(camera.yaw - d.x * 0.005f);
                     camera.pitch = std::clamp(camera.pitch + d.y * 0.005f, -1.57f, 1.57f);
                 } else if (ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
                     camera.distance *= std::exp(d.y * 0.01f);
