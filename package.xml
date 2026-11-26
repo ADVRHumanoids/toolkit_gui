@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>lio_mapping_gui</name>
+  <version>0.1.0</version>
+  <description>
+    Dear ImGui viewer with lio_mapping's RViz layouts (odometry, localization, map view):
+    clouds, paths, odometry, elevation map, markers, TF and robot model. Built only when imgui
+    (with its GLFW and OpenGL3 backends) is installed.
+  </description>
+  <maintainer email="fedezac99@gmail.com">fsacco</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>grid_map_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>ament_index_cpp</depend>
+  <depend>eigen</depend>
+  <depend>yaml-cpp</depend>
+  <depend>urdfdom</depend>
+  <depend>assimp</depend>
+  <depend>glfw3</depend>
+  <depend>glew</depend>
+  <depend>opengl</depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

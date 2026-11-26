@@ -1,0 +1,294 @@
+// lio_viz: lio_mapping's RViz layouts (config/*.yaml presets) in a Dear ImGui window.
+//
+//   ros2 run lio_mapping_gui lio_viz --ros-args -p preset:=odom
+//
+// Parameters: preset (name or path), fixed_frame, follow_frame, view_focal ([x, y, z]),
+// view_distance, enable.<Display> (bool), topic.<Display> (string), screenshot (.ppm written
+// after screenshot_after seconds, then exit).
+#include "config.hpp"
+#include "displays/display.hpp"
+#include "scene.hpp"
+#include "tf_cache.hpp"
+
+#include <GL/glew.h>
+#include <GLFW/glfw3.h>
+#include <imgui.h>
+#include <imgui_impl_glfw.h>
+#include <imgui_impl_opengl3.h>
+#include <rclcpp/rclcpp.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <map>
+#include <thread>
+
+namespace {
+
+using namespace lio_viz;
+
+template <class T>
+T param(const rclcpp::Node& node, const std::string& name, const T& fallback)
+{
+    return node.has_parameter(name) ? node.get_parameter(name).get_value<T>() : fallback;
+}
+
+void writePpm(const std::string& path, int width, int height)
+{
+    std::vector<unsigned char> rgb(static_cast<std::size_t>(width) * height * 3);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
+    std::ofstream out(path, std::ios::binary);
+    out << "P6\n" << width << " " << height << "\n255\n";
+    for (int row = height - 1; row >= 0; --row) {
+        out.write(reinterpret_cast<const char*>(rgb.data() + static_cast<std::size_t>(row) * width * 3),
+                  width * 3);
+    }
+}
+
+bool frameCombo(const char* label, std::string& frame, const std::vector<std::string>& frames, bool none)
+{
+    bool changed = false;
+    if (ImGui::BeginCombo(label, frame.empty() ? "(none)" : frame.c_str())) {
+        if (none && ImGui::Selectable("(none)", frame.empty())) {
+            frame.clear();
+            changed = true;
+        }
+        for (const auto& f : frames) {
+            if (ImGui::Selectable(f.c_str(), f == frame)) {
+                frame = f;
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<rclcpp::Node>(
+      "lio_viz", rclcpp::NodeOptions().automatically_declare_parameters_from_overrides(true));
+    const auto log = node->get_logger();
+
+    const std::string preset_name = param<std::string>(*node, "preset", "odom");
+    Preset preset;
+    try {
+        preset = loadPreset(presetPath(preset_name));
+    } catch (const std::exception& e) {
+        RCLCPP_FATAL(log, "Preset '%s': %s", preset_name.c_str(), e.what());
+        return 1;
+    }
+    preset.fixed_frame = param<std::string>(*node, "fixed_frame", preset.fixed_frame);
+    preset.view_target = param<std::string>(*node, "follow_frame", preset.view_target);
+    const auto focal = param<std::vector<double>>(*node, "view_focal", {});
+    if (focal.size() == 3) {
+        preset.camera.focal = Vec3(focal[0], focal[1], focal[2]);
+    }
+    preset.camera.distance = static_cast<float>(param<double>(*node, "view_distance", preset.camera.distance));
+    std::map<std::string, bool> enable;
+    std::map<std::string, std::string> topic;
+    node->get_parameters("enable", enable);
+    node->get_parameters("topic", topic);
+    for (auto& d : preset.displays) {
+        const auto name = get<std::string>(d, "name", "");
+        if (enable.count(name)) {
+            d["enabled"] = enable[name];
+        }
+        if (topic.count(name)) {
+            d["topic"] = topic[name];
+        }
+    }
+    const auto screenshot = param<std::string>(*node, "screenshot", "");
+    const double screenshot_after = param<double>(*node, "screenshot_after", 10.0);
+
+    TfCache tf(node);
+    std::vector<std::unique_ptr<Display>> displays;
+    try {
+        for (const auto& d : preset.displays) {
+            displays.push_back(makeDisplay(d));
+        }
+    } catch (const std::exception& e) {
+        RCLCPP_FATAL(log, "Preset '%s': %s", preset_name.c_str(), e.what());
+        return 1;
+    }
+
+    if (!glfwInit()) {
+        RCLCPP_FATAL(log, "GLFW init failed (no display?)");
+        return 1;
+    }
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_SAMPLES, 4);
+    GLFWwindow* window = glfwCreateWindow(1600, 1000, ("lio_viz: " + preset_name).c_str(), nullptr, nullptr);
+    if (!window) {
+        RCLCPP_FATAL(log, "No OpenGL 3.3 window");
+        glfwTerminate();
+        return 1;
+    }
+    glfwMakeContextCurrent(window);
+    glfwSwapInterval(1);
+    glewExperimental = GL_TRUE;
+    if (glewInit() != GLEW_OK) {
+        RCLCPP_FATAL(log, "GLEW init failed");
+        return 1;
+    }
+    glGetError(); // GLEW on a core profile leaves GL_INVALID_ENUM
+    glEnable(GL_MULTISAMPLE);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;
+    ImGui::StyleColorsDark();
+    ImGui_ImplGlfw_InitForOpenGL(window, true);
+    ImGui_ImplOpenGL3_Init("#version 330");
+
+    {
+        Scene scene;
+        std::string error;
+        if (!scene.init(error)) {
+            RCLCPP_FATAL(log, "Shaders: %s", error.c_str());
+            return 1;
+        }
+        for (auto& d : displays) {
+            d->start(node);
+        }
+        rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 4);
+        executor.add_node(node);
+        std::thread spinner([&executor] { executor.spin(); });
+
+        Context ctx{ node, &tf, preset.fixed_frame, std::nullopt };
+        Camera camera = preset.camera;
+        std::string follow = preset.view_target;
+        bool follow_yaw = preset.view_type == "follow";
+        Rgba background = preset.background;
+        const auto started = std::chrono::steady_clock::now();
+        std::vector<std::string> frames;
+        bool click_in_view = false;
+        auto frames_at = started - std::chrono::seconds(10);
+
+        while (!glfwWindowShouldClose(window) && rclcpp::ok()) {
+            glfwPollEvents();
+            ImGui_ImplOpenGL3_NewFrame();
+            ImGui_ImplGlfw_NewFrame();
+            ImGui::NewFrame();
+            ImGuiIO& io = ImGui::GetIO();
+
+            // RViz mouse: left orbits, middle (or shift + left) pans, right and wheel zoom.
+            float yaw_offset = 0.0f;
+            Vec3 target = Vec3::Zero();
+            if (!follow.empty()) {
+                if (const auto t = tf.lookup(ctx.fixed_frame, follow, rclcpp::Time(), true)) {
+                    target = t->translation();
+                    if (follow_yaw) {
+                        const Vec3 x = t->rotation().col(0);
+                        yaw_offset = std::atan2(x.y(), x.x());
+                    }
+                }
+            }
+            // A click picks (displays with pick); a drag moves the view.
+            ctx.click.reset();
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                click_in_view = !io.WantCaptureMouse;
+            }
+            if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && click_in_view && !io.KeyShift &&
+                ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x == 0.0f &&
+                ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).y == 0.0f) {
+                ctx.click = Eigen::Vector2f(io.MousePos.x, io.MousePos.y);
+            }
+            if (!io.WantCaptureMouse) {
+                const ImVec2 d = io.MouseDelta;
+                const bool pan = ImGui::IsMouseDown(ImGuiMouseButton_Middle) ||
+                                 (ImGui::IsMouseDown(ImGuiMouseButton_Left) && io.KeyShift);
+                if (pan) {
+                    const float s = camera.distance * 2.0f * std::tan(camera.fov_y / 2.0f) / io.DisplaySize.y;
+                    const Mat4 v = camera.view(yaw_offset);
+                    const Vec3 right = v.block<1, 3>(0, 0).transpose(), up = v.block<1, 3>(1, 0).transpose();
+                    camera.focal += (-d.x * right + d.y * up) * s;
+                } else if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                    camera.yaw -= d.x * 0.005f;
+                    camera.pitch = std::clamp(camera.pitch + d.y * 0.005f, -1.57f, 1.57f);
+                } else if (ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+                    camera.distance *= std::exp(d.y * 0.01f);
+                }
+                camera.distance = std::clamp(camera.distance * std::pow(0.9f, io.MouseWheel), 0.05f, 5000.0f);
+            }
+            if (!io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_F)) {
+                camera = preset.camera;
+            }
+
+            Camera view = camera;
+            view.focal += target;
+            int width = 0, height = 0;
+            glfwGetFramebufferSize(window, &width, &height);
+            scene.begin(width, height, view, yaw_offset, background);
+            for (auto& d : displays) {
+                if (d->enabled()) {
+                    d->draw(scene, ctx);
+                }
+            }
+            scene.flushLabels(ImGui::GetBackgroundDrawList());
+
+            if (std::chrono::steady_clock::now() - frames_at > std::chrono::seconds(1)) {
+                frames = tf.frames();
+                frames_at = std::chrono::steady_clock::now();
+            }
+            ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowSize(ImVec2(420, io.DisplaySize.y - 20), ImGuiCond_FirstUseEver);
+            ImGui::Begin("Displays");
+            if (ImGui::CollapsingHeader("Global", ImGuiTreeNodeFlags_DefaultOpen)) {
+                std::string fixed = ctx.fixed_frame;
+                if (frameCombo("fixed frame", fixed, frames, false)) {
+                    ctx.fixed_frame = fixed;
+                }
+                frameCombo("follow", follow, frames, true);
+                ImGui::SameLine();
+                ImGui::Checkbox("yaw", &follow_yaw);
+                colorEdit("background", background);
+                if (ImGui::Button("reset view (F)")) {
+                    camera = preset.camera;
+                    follow = preset.view_target;
+                }
+                ImGui::SameLine();
+                ImGui::TextDisabled("distance %.1f m, yaw %.2f, pitch %.2f", camera.distance, camera.yaw,
+                                    camera.pitch);
+                ImGui::TextDisabled("%.0f fps, %s time %.1f", io.Framerate,
+                                    node->get_parameter("use_sim_time").as_bool() ? "sim" : "wall",
+                                    node->now().seconds());
+            }
+            ImGui::Separator();
+            for (auto& d : displays) {
+                d->panel(ctx);
+            }
+            ImGui::End();
+
+            ImGui::Render();
+            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+            if (!screenshot.empty() &&
+                std::chrono::steady_clock::now() - started > std::chrono::duration<double>(screenshot_after)) {
+                writePpm(screenshot, width, height);
+                RCLCPP_INFO(log, "Wrote %s", screenshot.c_str());
+                glfwSetWindowShouldClose(window, GLFW_TRUE);
+            }
+            glfwSwapBuffers(window);
+        }
+
+        executor.cancel();
+        spinner.join();
+        displays.clear(); // GL buffers, with the context current
+    }
+
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
+    glfwDestroyWindow(window);
+    glfwTerminate();
+    rclcpp::shutdown();
+    return 0;
+}
