@@ -87,6 +87,9 @@ class MarkerDisplay : public Display
     MarkerDisplay(const YAML::Node& cfg, bool array)
       : Display(cfg)
       , array_(array)
+      , line_px_(get<float>(cfg, "line_px", 2.0f))
+      , on_top_(get<bool>(cfg, "on_top", false))
+      , outline_(get<bool>(cfg, "outline", false))
     {
         if (const auto pick = cfg["pick"]) {
             pick_node_ = get<std::string>(pick, "node", "");
@@ -176,6 +179,9 @@ class MarkerDisplay : public Display
     void settings() override
     {
         ImGui::SliderFloat("line width (px per 0.1 m)", &line_px_, 0.5f, 10.0f);
+        ImGui::Checkbox("lines on top", &on_top_);
+        ImGui::SameLine();
+        ImGui::Checkbox("outline", &outline_);
     }
 
   private:
@@ -185,6 +191,7 @@ class MarkerDisplay : public Display
         Placement placement;
         Iso pose = Iso::Identity();
         std::unique_ptr<GpuBuffer<ColorVertex>> lines;
+        std::unique_ptr<GpuBuffer<ColorVertex>> outline; // lines in black, drawn wider behind them
         std::unique_ptr<GpuBuffer<MeshVertex>> mesh;
     };
 
@@ -210,6 +217,12 @@ class MarkerDisplay : public Display
             }
             item.lines = std::make_unique<GpuBuffer<ColorVertex>>();
             item.lines->upload(v);
+            for (auto& c : v) {
+                c.r = c.g = c.b = 0;
+                c.a = 220;
+            }
+            item.outline = std::make_unique<GpuBuffer<ColorVertex>>();
+            item.outline->upload(v);
         } else if (m.type == Marker::SPHERE_LIST || m.type == Marker::CUBE_LIST) {
             std::vector<std::uint32_t> indices;
             const auto v = bakeList(m, indices);
@@ -228,12 +241,19 @@ class MarkerDisplay : public Display
         const Rgba color = toRgba(m.color);
         switch (m.type) {
             case Marker::LINE_LIST:
-                scene.colored(*item.lines, GL_LINES, pose.matrix(), std::max(1.0f, scale.x() * 10.0f * line_px_));
+            case Marker::LINE_STRIP: {
+                const GLenum mode = m.type == Marker::LINE_LIST ? GL_LINES : GL_LINE_STRIP;
+                const float width = std::max(1.0f, scale.x() * 10.0f * line_px_);
+                if (on_top_) {
+                    glDisable(GL_DEPTH_TEST);
+                }
+                if (outline_) {
+                    scene.colored(*item.outline, mode, pose.matrix(), width + 3.0f);
+                }
+                scene.colored(*item.lines, mode, pose.matrix(), width);
+                glEnable(GL_DEPTH_TEST);
                 break;
-            case Marker::LINE_STRIP:
-                scene.colored(*item.lines, GL_LINE_STRIP, pose.matrix(),
-                              std::max(1.0f, scale.x() * 10.0f * line_px_));
-                break;
+            }
             case Marker::POINTS:
                 scene.colored(*item.lines, GL_POINTS, pose.matrix(), std::max(2.0f, scale.x() * 40.0f));
                 break;
@@ -298,7 +318,8 @@ class MarkerDisplay : public Display
     std::string pick_node_, pick_param_, pick_ns_;
     std::shared_ptr<rclcpp::AsyncParametersClient> pick_client_;
     int picked_ = -1;
-    float line_px_ = 2.0f;
+    float line_px_;
+    bool on_top_, outline_;
     std::vector<Marker> inbox_;
     std::map<std::pair<std::string, int>, Item> items_;
 };

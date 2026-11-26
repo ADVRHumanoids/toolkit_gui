@@ -17,8 +17,9 @@ displays:
      line_width_px: 4, qos: {durability: transient_local, depth: 5}}
   - {name: OdometryPath, type: Path, topic: /localization/slam/odom_path, color: [255, 170, 0],
      line_width_px: 4, qos: {durability: transient_local, depth: 5}}
-  - {name: Loops, type: Marker, topic: /localization/slam/loops,
-     qos: {durability: transient_local, depth: 5}}
+  # Per-loop colours from slam_map_viewer (green to red: correction size), thick, outlined, on top.
+  - {name: Loops, type: Marker, topic: /localization/slam/loops, line_px: 2, on_top: true,
+     outline: true, qos: {durability: transient_local, depth: 5}}
   # Left click on a keyframe sphere: its cloud in KeyframeCloud (again: hides it).
   - {name: Keyframes, type: MarkerArray, topic: /localization/slam/keyframes,
      qos: {durability: transient_local, depth: 5},

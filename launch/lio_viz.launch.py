@@ -4,8 +4,9 @@
   ros2 launch lio_mapping_gui lio_viz.launch.py preset:=odom use_sim_time:=true
   ros2 launch lio_mapping_gui lio_viz.launch.py preset:=map_view map_dir:=~/maps/site
 
-map_dir only centres the view on a saved map or session; its topics come from whatever publishes
-them (map_view.launch.py of lio_mapping publishes a saved map).
+map_dir centres the view on a saved map or session. With preset map_view it also publishes it
+(lio_mapping's map_view.launch.py without RViz: slam_map_viewer, elevation_map_publisher); other
+presets show what is published.
 """
 
 import os
@@ -13,7 +14,8 @@ import sys
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -47,12 +49,25 @@ def _setup(context):
         "time_jump": float(arg("time_jump")),
         "time_jump_confirm": float(arg("time_jump_confirm")),
     }
+    actions = []
     if arg("map_dir"):
-        params.update(_view_on_map(os.path.abspath(os.path.expanduser(arg("map_dir")))))
+        map_dir = os.path.abspath(os.path.expanduser(arg("map_dir")))
+        params.update(_view_on_map(map_dir))
+        if arg("preset") == "map_view":
+            actions.append(
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(
+                        os.path.join(
+                            get_package_share_directory("lio_mapping"), "launch", "map_view.launch.py"
+                        )
+                    ),
+                    launch_arguments={"map_dir": map_dir, "launch_rviz": "false"}.items(),
+                )
+            )
     for name in ("fixed_frame", "follow_frame"):
         if arg(name):
             params[name] = arg(name)
-    return [
+    return actions + [
         Node(
             package="lio_mapping_gui",
             executable="lio_viz",
@@ -95,7 +110,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "map_dir",
                 default_value="",
-                description="Saved map or session to centre the view on (empty: the preset's view)",
+                description="Saved map or session: centres the view; preset map_view also publishes it",
             ),
             DeclareLaunchArgument(
                 "follow_frame",
