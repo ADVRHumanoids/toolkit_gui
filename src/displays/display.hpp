@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "scene.hpp"
 #include "tf_cache.hpp"
+#include "time_jump.hpp"
 
 #include <rclcpp/rclcpp.hpp>
 
@@ -51,6 +52,19 @@ class Display
     virtual ~Display() = default;
 
     const std::string& name() const { return name_; }
+    // Seconds stamps must go back for a replay restart (all displays; 0: never), and how far the
+    // new timeline must advance to confirm it. Set before constructing displays.
+    static void setJumpThreshold(double seconds, double confirm_seconds)
+    {
+        jump_ns_ = static_cast<std::int64_t>(seconds * 1e9);
+        confirm_ns_ = static_cast<std::int64_t>(confirm_seconds * 1e9);
+    }
+    // Drops data kept before a restart, before the next draw (e.g. /clock went back). Any thread.
+    void requestRestart()
+    {
+        jump_.reset();
+        restart_ = true;
+    }
     // Subscribes if enabled. Render thread.
     void start(const rclcpp::Node::SharedPtr& node);
     // Common controls (enable, topic, status) and settings(). Render thread.
@@ -79,8 +93,8 @@ class Display
 
     // QoS of the config (reliability, durability, depth) over the display's default.
     rclcpp::QoS qos(rclcpp::QoS fallback) const;
-    // Callback thread: whether the stamp went back over 1 s from the newest (a log replayed
-    // again); then render() calls restart() before the next draw. Zero stamps are ignored.
+    // Callback thread: whether this stamp confirms a log replayed again (TimeJumpDetector); then
+    // render() calls restart() before the next draw.
     bool wentBack(const rclcpp::Time& stamp);
     void received() { ++count_, last_ns_ = std::chrono::steady_clock::now().time_since_epoch().count(); }
 
@@ -97,8 +111,10 @@ class Display
     rclcpp::Node::SharedPtr node_;
     std::atomic<std::uint64_t> count_{ 0 };
     std::atomic<std::int64_t> last_ns_{ 0 };
-    std::atomic<std::int64_t> newest_stamp_ns_{ 0 };
     std::atomic<bool> restart_{ false };
+    static inline std::int64_t jump_ns_ = 5'000'000'000;
+    static inline std::int64_t confirm_ns_ = 1'000'000'000;
+    TimeJumpDetector jump_{ jump_ns_, confirm_ns_ };
     char topic_buf_[256] = {};
 };
 

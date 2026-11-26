@@ -116,7 +116,14 @@ int main(int argc, char** argv)
     const auto record_fps = static_cast<int>(param<std::int64_t>(*node, "record_fps", 30));
     bool record_now = param<bool>(*node, "record", false);
 
-    TfCache tf(node);
+    // A log replayed again drops TF and display data: stamps going back over time_jump, then
+    // advancing time_jump_confirm on the new timeline (late or stale network messages do not), or
+    // the /clock going back over time_jump.
+    const bool cleanup = param<bool>(*node, "time_jump_cleanup", true);
+    const double time_jump = cleanup ? param<double>(*node, "time_jump", 5.0) : 0.0;
+    const double time_jump_confirm = param<double>(*node, "time_jump_confirm", 1.0);
+    Display::setJumpThreshold(time_jump, time_jump_confirm);
+    TfCache tf(node, time_jump, time_jump_confirm);
     std::vector<std::unique_ptr<Display>> displays;
     try {
         for (const auto& d : preset.displays) {
@@ -167,6 +174,25 @@ int main(int argc, char** argv)
         }
         for (auto& d : displays) {
             d->start(node);
+        }
+        // On /clock (use_sim_time), the clock going back is a replay restart for sure. tf2_ros's
+        // Buffer clears itself then.
+        rclcpp::JumpHandler::SharedPtr clock_jump;
+        if (time_jump > 0.0) {
+            rcl_jump_threshold_t threshold{};
+            threshold.on_clock_change = false;
+            threshold.min_forward.nanoseconds = 0; // forward jumps ignored
+            threshold.min_backward.nanoseconds = -static_cast<std::int64_t>(time_jump * 1e9);
+            clock_jump = node->get_clock()->create_jump_callback(
+              nullptr,
+              [&displays, &tf, log](const rcl_time_jump_t&) {
+                  RCLCPP_INFO(log, "/clock went back: dropping older data");
+                  tf.resetJump();
+                  for (auto& d : displays) {
+                      d->requestRestart();
+                  }
+              },
+              threshold);
         }
         rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 4);
         executor.add_node(node);

@@ -59,19 +59,11 @@ void Display::start(const rclcpp::Node::SharedPtr& node)
 
 bool Display::wentBack(const rclcpp::Time& stamp)
 {
-    const std::int64_t ns = stamp.nanoseconds();
-    if (ns == 0) {
+    if (!jump_.update(stamp.nanoseconds())) {
         return false;
     }
-    if (ns < newest_stamp_ns_.load() - 1'000'000'000) {
-        newest_stamp_ns_ = ns;
-        restart_ = true;
-        return true;
-    }
-    if (ns > newest_stamp_ns_.load()) {
-        newest_stamp_ns_ = ns;
-    }
-    return false;
+    restart_ = true;
+    return true;
 }
 
 rclcpp::QoS Display::qos(rclcpp::QoS fallback) const

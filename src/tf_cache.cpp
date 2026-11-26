@@ -7,21 +7,23 @@
 
 namespace lio_viz {
 
-TfCache::TfCache(const rclcpp::Node::SharedPtr& node)
+TfCache::TfCache(const rclcpp::Node::SharedPtr& node, double jump_s, double confirm_s)
   : buffer_(std::make_shared<tf2_ros::Buffer>(node->get_clock(), tf2::durationFromSec(120.0)))
   , listener_(std::make_shared<tf2_ros::TransformListener>(*buffer_, node, true))
 {
+    if (jump_s <= 0.0) {
+        return;
+    }
+    jump_ = std::make_unique<TimeJumpDetector>(static_cast<std::int64_t>(jump_s * 1e9),
+                                               static_cast<std::int64_t>(confirm_s * 1e9));
     jump_sub_ = node->create_subscription<tf2_msgs::msg::TFMessage>(
-      "/tf", tf2_ros::DynamicListenerQoS(), [this, logger = node->get_logger()](tf2_msgs::msg::TFMessage::ConstSharedPtr msg) {
+      "/tf", tf2_ros::DynamicListenerQoS(),
+      [this, logger = node->get_logger()](tf2_msgs::msg::TFMessage::ConstSharedPtr msg) {
           for (const auto& t : msg->transforms) {
-              const std::int64_t ns = rclcpp::Time(t.header.stamp).nanoseconds();
-              if (ns < newest_ns_.load() - 1'000'000'000) {
-                  RCLCPP_INFO(logger, "/tf went back %.1f s: clearing the TF buffer",
-                              (newest_ns_.load() - ns) * 1e-9);
+              if (jump_->update(rclcpp::Time(t.header.stamp).nanoseconds())) {
+                  RCLCPP_INFO(logger, "/tf restarted on an earlier timeline (log replayed again): "
+                                      "clearing the TF buffer");
                   buffer_->clear();
-                  newest_ns_ = ns;
-              } else if (ns > newest_ns_.load()) {
-                  newest_ns_ = ns;
               }
           }
       });

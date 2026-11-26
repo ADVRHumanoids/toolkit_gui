@@ -43,6 +43,9 @@ def _setup(context):
     params = {
         "preset": arg("preset"),
         "use_sim_time": arg("use_sim_time").lower() in ("true", "1"),
+        "time_jump_cleanup": arg("time_jump_cleanup").lower() in ("true", "1"),
+        "time_jump": float(arg("time_jump")),
+        "time_jump_confirm": float(arg("time_jump_confirm")),
     }
     if arg("map_dir"):
         params.update(_view_on_map(os.path.abspath(os.path.expanduser(arg("map_dir")))))
@@ -70,6 +73,21 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "use_sim_time", default_value="false", description="Run on /clock"
+            ),
+            DeclareLaunchArgument(
+                "time_jump_cleanup",
+                default_value="true",
+                description="Stamps going back (a log replayed again) clear TF and the displays' data",
+            ),
+            DeclareLaunchArgument(
+                "time_jump",
+                default_value="5.0",
+                description="Seconds the stamps must go back for time_jump_cleanup",
+            ),
+            DeclareLaunchArgument(
+                "time_jump_confirm",
+                default_value="1.0",
+                description="Wall seconds the earlier timeline must last before time_jump_cleanup",
             ),
             DeclareLaunchArgument(
                 "fixed_frame", default_value="", description="Fixed frame (default: the preset's)"
