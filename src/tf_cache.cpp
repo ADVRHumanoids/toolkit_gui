@@ -55,6 +55,22 @@ std::optional<Iso> TfCache::lookup(const std::string& fixed,
     }
 }
 
+bool TfCache::olderThanLatest(const std::string& fixed,
+                              const std::string& frame,
+                              const rclcpp::Time& stamp) const
+{
+    try {
+        std::string source = frame;
+        if (!source.empty() && source.front() == '/') {
+            source.erase(0, 1);
+        }
+        const auto latest = buffer_->lookupTransform(fixed, source, tf2::TimePointZero).header.stamp;
+        return stamp < rclcpp::Time(latest, stamp.get_clock_type());
+    } catch (const tf2::TransformException&) {
+        return false;
+    }
+}
+
 std::vector<std::string> TfCache::frames() const
 {
     auto names = buffer_->getAllFrameNames();

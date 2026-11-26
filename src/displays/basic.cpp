@@ -18,7 +18,10 @@ bool Placement::place(const Context& ctx)
         return true;
     }
     auto t = ctx.tf->lookup(ctx.fixed_frame, frame, stamp);
-    if (!t && std::chrono::steady_clock::now() - received > std::chrono::seconds(1)) {
+    // Older than the TF buffer (or than its newest transform): use the latest at once. Newer: wait
+    // a second for its TF.
+    if (!t && (ctx.tf->olderThanLatest(ctx.fixed_frame, frame, stamp) ||
+               std::chrono::steady_clock::now() - received > std::chrono::seconds(1))) {
         t = ctx.tf->lookup(ctx.fixed_frame, frame, stamp, true);
     }
     if (!t) {
@@ -248,25 +251,31 @@ class PathDisplay : public Display
                 const auto& q = p.pose.position;
                 v.push_back(colorVertex(Vec3(q.x, q.y, q.z), color_));
             }
-            buffer_.upload(v);
-            placement_ = Placement{ msg->header.frame_id, msg->header.stamp };
+            next_ = std::make_unique<GpuBuffer<ColorVertex>>();
+            next_->upload(v);
+            next_placement_ = Placement{ msg->header.frame_id, msg->header.stamp };
             dirty_color_ = false;
             last_ = msg;
+        }
+        // The shown path stays until the next one is placed: no blinking while its TF comes.
+        if (next_ && next_placement_.place(ctx)) {
+            buffer_ = std::move(next_);
+            placement_ = next_placement_;
         }
         if (dirty_color_ && last_) {
             std::lock_guard<std::mutex> lock(mutex_);
             pending_ = last_;
             dirty_color_ = false;
         }
-        if (buffer_.empty()) {
+        if (!buffer_ || buffer_->empty()) {
             return;
         }
         if (!placement_.place(ctx)) {
             status_ = "no TF " + ctx.fixed_frame + " <- " + placement_.frame;
             return;
         }
-        status_.clear();
-        scene.colored(buffer_, GL_LINE_STRIP, placement_.fixed_T_frame.matrix(), width_, alpha_);
+        status_ = next_ ? "waiting for TF " + ctx.fixed_frame + " <- " + next_placement_.frame : "";
+        scene.colored(*buffer_, GL_LINE_STRIP, placement_.fixed_T_frame.matrix(), width_, alpha_);
     }
 
   protected:
@@ -285,7 +294,8 @@ class PathDisplay : public Display
         std::lock_guard<std::mutex> lock(mutex_);
         pending_.reset();
         last_.reset();
-        buffer_.upload({});
+        buffer_.reset();
+        next_.reset();
     }
 
     void settings() override
@@ -300,8 +310,8 @@ class PathDisplay : public Display
     float alpha_, width_;
     bool dirty_color_ = false;
     nav_msgs::msg::Path::SharedPtr pending_, last_;
-    Placement placement_;
-    GpuBuffer<ColorVertex> buffer_;
+    Placement placement_, next_placement_;
+    std::unique_ptr<GpuBuffer<ColorVertex>> buffer_, next_;
 };
 
 class OdometryDisplay : public Display

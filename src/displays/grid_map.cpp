@@ -40,11 +40,19 @@ class GridMapDisplay : public Display
             }
         }
         if (dirty_ && msg_) {
+            next_surface_ = std::make_unique<GpuBuffer<MeshVertex>>();
+            next_lines_ = std::make_unique<GpuBuffer<ColorVertex>>();
             build(*msg_);
-            placement_ = Placement{ msg_->header.frame_id, msg_->header.stamp };
+            next_placement_ = Placement{ msg_->header.frame_id, msg_->header.stamp };
             dirty_ = false;
         }
-        if (surface_.empty()) {
+        // The shown map stays until the next one is placed: no blinking while its TF comes.
+        if (next_surface_ && next_placement_.place(ctx)) {
+            surface_ = std::move(next_surface_);
+            lines_ = std::move(next_lines_);
+            placement_ = next_placement_;
+        }
+        if (!surface_ || surface_->empty()) {
             return;
         }
         if (!placement_.place(ctx)) {
@@ -52,9 +60,9 @@ class GridMapDisplay : public Display
             return;
         }
         const Mat4 model = placement_.fixed_T_frame.matrix();
-        scene.mesh(surface_, model, { 1.0f, 1.0f, 1.0f, alpha_ });
+        scene.mesh(*surface_, model, { 1.0f, 1.0f, 1.0f, alpha_ });
         if (grid_lines_) {
-            scene.colored(lines_, GL_LINES, model, 1.0f, alpha_);
+            scene.colored(*lines_, GL_LINES, model, 1.0f, alpha_);
         }
     }
 
@@ -74,8 +82,10 @@ class GridMapDisplay : public Display
         std::lock_guard<std::mutex> lock(mutex_);
         pending_.reset();
         msg_.reset();
-        surface_.upload({});
-        lines_.upload({});
+        surface_.reset();
+        lines_.reset();
+        next_surface_.reset();
+        next_lines_.reset();
     }
 
     void settings() override
@@ -153,8 +163,8 @@ class GridMapDisplay : public Display
         const auto height = layer(msg, height_layer_, rows, cols);
         if (height.empty()) {
             status_ = "no layer '" + height_layer_ + "'";
-            surface_.upload({});
-            lines_.upload({});
+            next_surface_->upload({});
+            next_lines_->upload({});
             return;
         }
         status_.clear();
@@ -252,8 +262,8 @@ class GridMapDisplay : public Display
                 }
             }
         }
-        surface_.upload(triangles.empty() ? std::vector<MeshVertex>{} : vertices, triangles);
-        lines_.upload(lines);
+        next_surface_->upload(triangles.empty() ? std::vector<MeshVertex>{} : vertices, triangles);
+        next_lines_->upload(lines);
     }
 
     std::string height_layer_, color_layer_;
@@ -264,9 +274,9 @@ class GridMapDisplay : public Display
     float min_, max_;
     bool dirty_ = false;
     grid_map_msgs::msg::GridMap::SharedPtr pending_, msg_;
-    Placement placement_;
-    GpuBuffer<MeshVertex> surface_;
-    GpuBuffer<ColorVertex> lines_;
+    Placement placement_, next_placement_;
+    std::unique_ptr<GpuBuffer<MeshVertex>> surface_, next_surface_;
+    std::unique_ptr<GpuBuffer<ColorVertex>> lines_, next_lines_;
 };
 
 } // namespace

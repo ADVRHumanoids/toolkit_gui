@@ -89,9 +89,16 @@ class PointCloudDisplay : public Display
         }
         const double newest = items_.back().stamp;
         if (decay_ <= 0.0f) {
-            while (items_.size() > 1) {
-                items_.pop_front();
+            // The newest placed cloud stays until a newer one is placed: no blinking while its TF
+            // comes.
+            std::size_t keep = items_.size() - 1;
+            for (std::size_t k = items_.size(); k-- > 0;) {
+                if (items_[k].placement.place(ctx)) {
+                    keep = k;
+                    break;
+                }
             }
+            items_.erase(items_.begin(), items_.begin() + static_cast<std::ptrdiff_t>(keep));
         } else {
             while (items_.size() > 1 && items_.front().stamp < newest - decay_) {
                 items_.pop_front();

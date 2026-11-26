@@ -29,6 +29,8 @@ class TfCache
                               const rclcpp::Time& stamp,
                               bool latest = false) const;
     std::vector<std::string> frames() const;
+    // Whether stamp is older than the newest fixed <- frame transform (its TF will not come).
+    bool olderThanLatest(const std::string& fixed, const std::string& frame, const rclcpp::Time& stamp) const;
     // The buffer was cleared otherwise (tf2_ros on /clock going back): stamps restart from the next.
     void resetJump()
     {
