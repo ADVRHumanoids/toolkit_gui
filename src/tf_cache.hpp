@@ -4,8 +4,10 @@
 
 #include <rclcpp/rclcpp.hpp>
 #include <tf2_ros/buffer.h>
+#include <tf2_msgs/msg/tf_message.hpp>
 #include <tf2_ros/transform_listener.h>
 
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,6 +30,10 @@ class TfCache
   private:
     std::shared_ptr<tf2_ros::Buffer> buffer_;
     std::shared_ptr<tf2_ros::TransformListener> listener_;
+    // /tf going back in time (a log replayed again, on any clock): the buffer is cleared, else
+    // "latest" lookups keep returning the end of the previous replay.
+    rclcpp::Subscription<tf2_msgs::msg::TFMessage>::SharedPtr jump_sub_;
+    std::atomic<std::int64_t> newest_ns_{ 0 };
 };
 
 } // namespace lio_viz

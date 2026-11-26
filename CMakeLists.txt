@@ -81,6 +81,7 @@ find_package(visualization_msgs REQUIRED)
 find_package(grid_map_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
+find_package(tf2_msgs REQUIRED)
 find_package(ament_index_cpp REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(yaml-cpp REQUIRED)
@@ -122,6 +123,7 @@ ament_target_dependencies(
     grid_map_msgs
     tf2
     tf2_ros
+    tf2_msgs
     ament_index_cpp
 )
 

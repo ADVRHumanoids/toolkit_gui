@@ -1,6 +1,7 @@
 #include "tf_cache.hpp"
 
 #include <tf2/exceptions.h>
+#include <tf2_ros/qos.hpp>
 
 #include <algorithm>
 
@@ -10,6 +11,20 @@ TfCache::TfCache(const rclcpp::Node::SharedPtr& node)
   : buffer_(std::make_shared<tf2_ros::Buffer>(node->get_clock(), tf2::durationFromSec(120.0)))
   , listener_(std::make_shared<tf2_ros::TransformListener>(*buffer_, node, true))
 {
+    jump_sub_ = node->create_subscription<tf2_msgs::msg::TFMessage>(
+      "/tf", tf2_ros::DynamicListenerQoS(), [this, logger = node->get_logger()](tf2_msgs::msg::TFMessage::ConstSharedPtr msg) {
+          for (const auto& t : msg->transforms) {
+              const std::int64_t ns = rclcpp::Time(t.header.stamp).nanoseconds();
+              if (ns < newest_ns_.load() - 1'000'000'000) {
+                  RCLCPP_INFO(logger, "/tf went back %.1f s: clearing the TF buffer",
+                              (newest_ns_.load() - ns) * 1e-9);
+                  buffer_->clear();
+                  newest_ns_ = ns;
+              } else if (ns > newest_ns_.load()) {
+                  newest_ns_ = ns;
+              }
+          }
+      });
 }
 
 std::optional<Iso> TfCache::lookup(const std::string& fixed,
