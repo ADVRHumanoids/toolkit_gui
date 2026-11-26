@@ -100,8 +100,9 @@ class Scene
 {
   public:
     bool init(std::string& error);
-    // Starts a frame; yaw_offset turns the view with a followed frame.
-    void begin(int width, int height, const Camera& camera, float yaw_offset, const Rgba& background);
+    // Starts a frame in the framebuffer columns [x, x + width); yaw_offset turns the view with a
+    // followed frame.
+    void begin(int x, int width, int height, const Camera& camera, float yaw_offset, const Rgba& background);
 
     void cloud(const GpuBuffer<CloudVertex>& buffer, const Mat4& model, const CloudStyle& style);
     void colored(const GpuBuffer<ColorVertex>& buffer,
@@ -135,7 +136,7 @@ class Scene
     GLuint cloud_prog_ = 0, color_prog_ = 0, mesh_prog_ = 0;
     GpuBuffer<MeshVertex> unit_cylinder_, unit_cone_, unit_sphere_, unit_cube_;
     Mat4 view_ = Mat4::Identity(), proj_ = Mat4::Identity();
-    int width_ = 1, height_ = 1;
+    int x_ = 0, width_ = 1, height_ = 1;
     float point_scale_ = 1.0f;
     float max_line_width_ = 1.0f;
 

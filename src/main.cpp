@@ -180,6 +180,8 @@ int main(int argc, char** argv)
         const auto started = std::chrono::steady_clock::now();
         std::vector<std::string> frames;
         bool click_in_view = false;
+        float panel_width = 420.0f; // display pixels, of the previous frame
+        bool show_panel = true;     // H toggles
         auto frames_at = started - std::chrono::seconds(10);
         Recorder recorder;
         const bool can_record = Recorder::available();
@@ -233,12 +235,18 @@ int main(int argc, char** argv)
             if (!io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_F)) {
                 camera = preset.camera;
             }
+            if (!io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_H)) {
+                show_panel = !show_panel;
+            }
 
             Camera view = camera;
             view.focal += target;
             int width = 0, height = 0;
             glfwGetFramebufferSize(window, &width, &height);
-            scene.begin(width, height, view, yaw_offset, background);
+            // The 3D view starts right of the panel.
+            const float panel = show_panel ? panel_width : 0.0f;
+            const int view_x = std::min(width - 1, static_cast<int>(panel * io.DisplayFramebufferScale.x));
+            scene.begin(view_x, width - view_x, height, view, yaw_offset, background);
             for (auto& d : displays) {
                 if (d->enabled()) {
                     d->render(scene, ctx);
@@ -250,64 +258,71 @@ int main(int argc, char** argv)
                 frames = tf.frames();
                 frames_at = std::chrono::steady_clock::now();
             }
-            ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
-            ImGui::SetNextWindowSize(ImVec2(420, io.DisplaySize.y - 20), ImGuiCond_FirstUseEver);
-            ImGui::Begin("Displays");
-            if (ImGui::CollapsingHeader("Global", ImGuiTreeNodeFlags_DefaultOpen)) {
-                std::string fixed = ctx.fixed_frame;
-                if (frameCombo("fixed frame", fixed, frames, false)) {
-                    ctx.fixed_frame = fixed;
-                }
-                frameCombo("follow", follow, frames, true);
-                ImGui::SameLine();
-                ImGui::Checkbox("yaw", &follow_yaw);
-                colorEdit("background", background);
-                if (ImGui::Button("reset view (F)")) {
-                    camera = preset.camera;
-                    follow = preset.view_target;
-                }
-                ImGui::SameLine();
-                ImGui::TextDisabled("distance %.1f m, yaw %.2f, pitch %.2f", camera.distance, camera.yaw,
-                                    camera.pitch);
-                ImGui::TextDisabled("%.0f fps, %s time %.1f", io.Framerate,
-                                    node->get_parameter("use_sim_time").as_bool() ? "sim" : "wall",
-                                    node->now().seconds());
-                if (!can_record) {
-                    ImGui::TextDisabled("record: ffmpeg not found");
-                } else if (!recorder.active()) {
-                    if (ImGui::Button("record") || std::exchange(record_now, false)) {
-                        char stamp[32];
-                        const std::time_t now = std::time(nullptr);
-                        std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", std::localtime(&now));
-                        const auto path = record_dir + "/lio_viz_" + stamp + ".mp4";
-                        if (recorder.start(path, width, height, record_fps)) {
-                            RCLCPP_INFO(log, "Recording %s", path.c_str());
+            if (show_panel) {
+                // Anchored to the left edge at full height; only the width can be dragged.
+                ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
+                ImGui::SetNextWindowSize(ImVec2(420, io.DisplaySize.y), ImGuiCond_FirstUseEver);
+                ImGui::SetNextWindowSizeConstraints(ImVec2(200, io.DisplaySize.y),
+                                                    ImVec2(std::max(200.0f, io.DisplaySize.x * 0.8f), io.DisplaySize.y));
+                ImGui::Begin("Displays", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+                panel_width = ImGui::GetWindowWidth();
+                if (ImGui::CollapsingHeader("Global", ImGuiTreeNodeFlags_DefaultOpen)) {
+                    std::string fixed = ctx.fixed_frame;
+                    if (frameCombo("fixed frame", fixed, frames, false)) {
+                        ctx.fixed_frame = fixed;
+                    }
+                    frameCombo("follow", follow, frames, true);
+                    ImGui::SameLine();
+                    ImGui::Checkbox("yaw", &follow_yaw);
+                    colorEdit("background", background);
+                    ImGui::TextDisabled("H hides this panel");
+                    if (ImGui::Button("reset view (F)")) {
+                        camera = preset.camera;
+                        follow = preset.view_target;
+                    }
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("distance %.1f m, yaw %.2f, pitch %.2f", camera.distance, camera.yaw,
+                                        camera.pitch);
+                    ImGui::TextDisabled("%.0f fps, %s time %.1f", io.Framerate,
+                                        node->get_parameter("use_sim_time").as_bool() ? "sim" : "wall",
+                                        node->now().seconds());
+                    if (!can_record) {
+                        ImGui::TextDisabled("record: ffmpeg not found");
+                    } else if (!recorder.active()) {
+                        if (ImGui::Button("record") || std::exchange(record_now, false)) {
+                            char stamp[32];
+                            const std::time_t now = std::time(nullptr);
+                            std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", std::localtime(&now));
+                            const auto path = record_dir + "/lio_viz_" + stamp + ".mp4";
+                            if (recorder.start(path, width, height, record_fps)) {
+                                RCLCPP_INFO(log, "Recording %s", path.c_str());
+                            }
+                        }
+                        if (!recorder.path().empty()) {
+                            ImGui::SameLine();
+                            ImGui::TextDisabled("%s", recorder.error().empty() ? recorder.path().c_str()
+                                                                               : recorder.error().c_str());
+                        }
+                    } else {
+                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.7f, 0.1f, 0.1f, 1.0f));
+                        const bool stop = ImGui::Button("stop");
+                        ImGui::PopStyleColor();
+                        ImGui::SameLine();
+                        const int t = static_cast<int>(recorder.seconds());
+                        ImGui::Text("REC %02d:%02d%s", t / 60, t % 60,
+                                    recorder.dropped() ? " (frames dropped: ffmpeg behind)" : "");
+                        if (stop) {
+                            recorder.stop();
+                            RCLCPP_INFO(log, "Wrote %s", recorder.path().c_str());
                         }
                     }
-                    if (!recorder.path().empty()) {
-                        ImGui::SameLine();
-                        ImGui::TextDisabled("%s", recorder.error().empty() ? recorder.path().c_str()
-                                                                           : recorder.error().c_str());
-                    }
-                } else {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.7f, 0.1f, 0.1f, 1.0f));
-                    const bool stop = ImGui::Button("stop");
-                    ImGui::PopStyleColor();
-                    ImGui::SameLine();
-                    const int t = static_cast<int>(recorder.seconds());
-                    ImGui::Text("REC %02d:%02d%s", t / 60, t % 60,
-                                recorder.dropped() ? " (frames dropped: ffmpeg behind)" : "");
-                    if (stop) {
-                        recorder.stop();
-                        RCLCPP_INFO(log, "Wrote %s", recorder.path().c_str());
-                    }
                 }
+                ImGui::Separator();
+                for (auto& d : displays) {
+                    d->panel(ctx);
+                }
+                ImGui::End();
             }
-            ImGui::Separator();
-            for (auto& d : displays) {
-                d->panel(ctx);
-            }
-            ImGui::End();
 
             ImGui::Render();
             ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

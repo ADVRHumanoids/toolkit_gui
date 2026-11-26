@@ -418,15 +418,16 @@ bool Scene::init(std::string& error)
     return true;
 }
 
-void Scene::begin(int width, int height, const Camera& camera, float yaw_offset, const Rgba& background)
+void Scene::begin(int x, int width, int height, const Camera& camera, float yaw_offset, const Rgba& background)
 {
+    x_ = x;
     width_ = std::max(width, 1);
     height_ = std::max(height, 1);
     view_ = camera.view(yaw_offset);
     proj_ = camera.projection(static_cast<float>(width_) / height_);
     point_scale_ = height_ / (2.0f * std::tan(camera.fov_y / 2.0f));
     labels_.clear();
-    glViewport(0, 0, width_, height_);
+    glViewport(x_, 0, width_, height_);
     glClearColor(background.r, background.g, background.b, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
@@ -531,9 +532,9 @@ std::optional<Eigen::Vector2f> Scene::project(const Vec3& position) const
     if (clip.w() <= 1e-4f) {
         return std::nullopt;
     }
-    const ImVec2 display = ImGui::GetIO().DisplaySize;
-    return Eigen::Vector2f((clip.x() / clip.w() + 1.0f) * 0.5f * display.x,
-                           (1.0f - clip.y() / clip.w()) * 0.5f * display.y);
+    const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+    return Eigen::Vector2f((x_ + (clip.x() / clip.w() + 1.0f) * 0.5f * width_) / scale.x,
+                           (1.0f - clip.y() / clip.w()) * 0.5f * height_ / scale.y);
 }
 
 void Scene::flushLabels(ImDrawList* list)
