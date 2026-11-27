@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace lio_viz {
+namespace debug_viz {
 
 class TfCache
 {
@@ -48,4 +48,4 @@ class TfCache
     std::unique_ptr<TimeJumpDetector> jump_;
 };
 
-} // namespace lio_viz
+} // namespace debug_viz

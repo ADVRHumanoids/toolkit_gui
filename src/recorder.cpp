@@ -5,7 +5,7 @@
 #include <csignal>
 #include <cstdlib>
 
-namespace lio_viz {
+namespace debug_viz {
 
 namespace {
 
@@ -133,4 +133,4 @@ void Recorder::write()
     }
 }
 
-} // namespace lio_viz
+} // namespace debug_viz

@@ -11,7 +11,7 @@
 #include <thread>
 #include <vector>
 
-namespace lio_viz {
+namespace debug_viz {
 
 // The window as an H.264 video: frames read back from OpenGL, encoded by an ffmpeg process.
 class Recorder
@@ -50,4 +50,4 @@ class Recorder
     std::string path_, error_;
 };
 
-} // namespace lio_viz
+} // namespace debug_viz

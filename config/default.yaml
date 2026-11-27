@@ -1,0 +1,9 @@
+# A grid and TF only: start here, or pass a robot's preset (lio_mapping and
+# factor_graph_state_estimation install theirs in share/<package>/config/viz/).
+# Colours are [r, g, b] in 0-255.
+fixed_frame: odom
+background: [48, 48, 48]
+view: {type: orbit, distance: 15, yaw: 3.6, pitch: 0.6, focal: [0, 0, 0]}
+displays:
+  - {name: Grid, type: Grid, cell_size: 1, cells: 100, color: [160, 160, 164], alpha: 0.5}
+  - {name: TF, type: TF, scale: 1, show_names: true}

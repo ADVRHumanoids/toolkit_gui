@@ -1,8 +1,8 @@
-// lio_viz: lio_mapping's RViz layouts (config/*.yaml presets) in a Dear ImGui window.
+// robot_debug_viz: RViz-like layouts (YAML presets) and time-series plots in a Dear ImGui window.
 //
-//   ros2 run lio_mapping_gui lio_viz --ros-args -p preset:=odom
+//   ros2 run robot_debug_viz robot_debug_viz --ros-args -p preset:=<path>.yaml
 //
-// Parameters: preset (name or path), fixed_frame, follow_frame, view_focal ([x, y, z]),
+// Parameters: preset (a path, or a name in this package's config/), fixed_frame, follow_frame, view_focal ([x, y, z]),
 // view_distance, enable.<Display> (bool), topic.<Display> (string), screenshot (.ppm written
 // after screenshot_after seconds, then exit), record_dir and record_fps (the record button: an
 // .mp4 of the window, encoded by ffmpeg), record (start recording at once).
@@ -17,6 +17,7 @@
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
+#include <implot.h>
 #include <rclcpp/rclcpp.hpp>
 
 #include <algorithm>
@@ -32,7 +33,7 @@
 
 namespace {
 
-using namespace lio_viz;
+using namespace debug_viz;
 
 template <class T>
 T param(const rclcpp::Node& node, const std::string& name, const T& fallback)
@@ -84,10 +85,10 @@ int main(int argc, char** argv)
 {
     rclcpp::init(argc, argv);
     auto node = std::make_shared<rclcpp::Node>(
-      "lio_viz", rclcpp::NodeOptions().automatically_declare_parameters_from_overrides(true));
+      "robot_debug_viz", rclcpp::NodeOptions().automatically_declare_parameters_from_overrides(true));
     const auto log = node->get_logger();
 
-    const std::string preset_name = param<std::string>(*node, "preset", "odom");
+    const std::string preset_name = param<std::string>(*node, "preset", "default");
     Preset preset;
     try {
         preset = loadPreset(presetPath(preset_name));
@@ -149,7 +150,7 @@ int main(int argc, char** argv)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_SAMPLES, 4);
-    GLFWwindow* window = glfwCreateWindow(1600, 1000, ("lio_viz: " + preset_name).c_str(), nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(1600, 1000, ("robot_debug_viz: " + preset_name).c_str(), nullptr, nullptr);
     if (!window) {
         RCLCPP_FATAL(log, "No OpenGL 3.3 window");
         glfwTerminate();
@@ -167,6 +168,7 @@ int main(int argc, char** argv)
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ImPlot::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
     ImGui::StyleColorsDark();
     ImGui_ImplGlfw_InitForOpenGL(window, true);
@@ -215,6 +217,9 @@ int main(int argc, char** argv)
         bool click_in_view = false;
         float panel_width = 420.0f; // display pixels, of the previous frame
         bool show_panel = true;     // H toggles
+        const bool has_plots = std::any_of(displays.begin(), displays.end(), [](const auto& d) { return d->hasOverlay(); });
+        float plots_width = 560.0f; // display pixels, of the previous frame
+        bool show_plots = has_plots; // P toggles
         auto frames_at = started - std::chrono::seconds(10);
         Recorder recorder;
         const bool can_record = Recorder::available();
@@ -271,15 +276,21 @@ int main(int argc, char** argv)
             if (!io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_H)) {
                 show_panel = !show_panel;
             }
+            if (has_plots && !io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_P)) {
+                show_plots = !show_plots;
+            }
 
             Camera view = camera;
             view.focal += target;
             int width = 0, height = 0;
             glfwGetFramebufferSize(window, &width, &height);
-            // The 3D view starts right of the panel.
+            // The 3D view lies between the panel and the plots.
             const float panel = show_panel ? panel_width : 0.0f;
+            const float plots = show_plots ? plots_width : 0.0f;
             const int view_x = std::min(width - 1, static_cast<int>(panel * io.DisplayFramebufferScale.x));
-            scene.begin(view_x, width - view_x, height, view, yaw_offset, background);
+            const int view_w =
+              std::max(1, width - view_x - static_cast<int>(plots * io.DisplayFramebufferScale.x));
+            scene.begin(view_x, view_w, height, view, yaw_offset, background);
             for (auto& d : displays) {
                 if (d->enabled()) {
                     d->render(scene, ctx);
@@ -308,7 +319,7 @@ int main(int argc, char** argv)
                     ImGui::SameLine();
                     ImGui::Checkbox("yaw", &follow_yaw);
                     colorEdit("background", background);
-                    ImGui::TextDisabled("H hides this panel");
+                    ImGui::TextDisabled(has_plots ? "H hides this panel, P the plots" : "H hides this panel");
                     if (ImGui::Button("reset view (F)")) {
                         camera = preset.camera;
                         follow = preset.view_target;
@@ -326,7 +337,7 @@ int main(int argc, char** argv)
                             char stamp[32];
                             const std::time_t now = std::time(nullptr);
                             std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", std::localtime(&now));
-                            const auto path = record_dir + "/lio_viz_" + stamp + ".mp4";
+                            const auto path = record_dir + "/robot_debug_viz_" + stamp + ".mp4";
                             if (recorder.start(path, width, height, record_fps)) {
                                 RCLCPP_INFO(log, "Recording %s", path.c_str());
                             }
@@ -357,6 +368,23 @@ int main(int argc, char** argv)
                 ImGui::End();
             }
 
+            if (show_plots) {
+                // Anchored to the right edge at full height; only the width can be dragged.
+                ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x, 0), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+                ImGui::SetNextWindowSize(ImVec2(560, io.DisplaySize.y), ImGuiCond_FirstUseEver);
+                ImGui::SetNextWindowSizeConstraints(ImVec2(240, io.DisplaySize.y),
+                                                    ImVec2(std::max(240.0f, io.DisplaySize.x * 0.8f), io.DisplaySize.y));
+                ImGui::Begin("Plots", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+                plots_width = ImGui::GetWindowWidth();
+                plotControls();
+                for (auto& d : displays) {
+                    if (d->enabled() && d->hasOverlay()) {
+                        d->overlay(ctx);
+                    }
+                }
+                ImGui::End();
+            }
+
             ImGui::Render();
             ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
             recorder.capture(width, height);
@@ -376,6 +404,7 @@ int main(int argc, char** argv)
 
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
+    ImPlot::DestroyContext();
     ImGui::DestroyContext();
     glfwDestroyWindow(window);
     glfwTerminate();

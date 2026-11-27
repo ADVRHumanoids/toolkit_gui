@@ -1,11 +1,12 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>lio_mapping_gui</name>
+  <name>robot_debug_viz</name>
   <version>0.1.0</version>
   <description>
-    Dear ImGui viewer with lio_mapping's RViz layouts (odometry, localization, map view):
-    clouds, paths, odometry, elevation map, markers, TF and robot model. Built only when imgui
+    Dear ImGui debug viewer for robot software (lio_mapping, factor_graph_state_estimation):
+    RViz-like layouts of clouds, paths, odometry with covariance ellipsoids, elevation map,
+    markers, TF and robot model, and time-series plots of any topic's fields. Built only when imgui
     (with its GLFW and OpenGL3 backends) is installed.
   </description>
   <maintainer email="fedezac99@gmail.com">fsacco</maintainer>
@@ -29,6 +30,7 @@
   <depend>glfw3</depend>
   <depend>glew</depend>
   <depend>opengl</depend>
+  <depend>rosidl_typesupport_introspection_cpp</depend>
   <exec_depend>launch_ros</exec_depend>
 
   <export>

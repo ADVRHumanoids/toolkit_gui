@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstddef>
 
-namespace lio_viz {
+namespace debug_viz {
 
 namespace {
 
@@ -511,6 +511,12 @@ void Scene::sphere(const Vec3& centre, const Vec3& diameter, const Rgba& color)
     mesh(unit_sphere_, scaled(Iso(Eigen::Translation3f(centre)), diameter / 2.0f), color);
 }
 
+void Scene::ellipsoid(const Iso& pose, const Vec3& diameter, const Rgba& color)
+{
+    // A flat axis would make the normal matrix singular.
+    mesh(unit_sphere_, scaled(pose, diameter.cwiseMax(1e-4f) / 2.0f), color);
+}
+
 void Scene::box(const Iso& pose, const Vec3& size, const Rgba& color)
 {
     mesh(unit_cube_, scaled(pose, size), color);
@@ -554,4 +560,4 @@ void Scene::flushLabels(ImDrawList* list)
     labels_.clear();
 }
 
-} // namespace lio_viz
+} // namespace debug_viz

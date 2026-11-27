@@ -14,7 +14,7 @@
 #include <optional>
 #include <string>
 
-namespace lio_viz {
+namespace debug_viz {
 
 struct Context
 {
@@ -79,6 +79,9 @@ class Display
         draw(scene, ctx);
     }
     bool enabled() const { return enabled_; }
+    // An ImGui overlay (Plot: a chart in the Plots window), drawn in the UI pass. Render thread.
+    virtual bool hasOverlay() const { return false; }
+    virtual void overlay(const Context& ctx) { (void)ctx; }
 
   protected:
     // Takes received data, uploads and draws it.
@@ -124,8 +127,11 @@ std::unique_ptr<Display> makePointCloud(const YAML::Node& cfg);
 std::unique_ptr<Display> makeGridMap(const YAML::Node& cfg);
 std::unique_ptr<Display> makeMarkers(const YAML::Node& cfg, bool array);
 std::unique_ptr<Display> makeRobotModel(const YAML::Node& cfg);
+std::unique_ptr<Display> makePlot(const YAML::Node& cfg);
+// The Plots window's shared controls: pause (space), time window.
+void plotControls();
 
 // ImGui colour edit of an Rgba (alpha excluded).
 bool colorEdit(const char* label, Rgba& color);
 
-} // namespace lio_viz
+} // namespace debug_viz

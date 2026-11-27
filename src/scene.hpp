@@ -11,7 +11,7 @@
 
 struct ImDrawList;
 
-namespace lio_viz {
+namespace debug_viz {
 
 using Mat4 = Eigen::Matrix4f;
 using Iso = Eigen::Isometry3f;
@@ -121,6 +121,8 @@ class Scene
                const Rgba& color);
     void axes(const Iso& pose, float length, float radius, float alpha = 1.0f);
     void sphere(const Vec3& centre, const Vec3& diameter, const Rgba& color);
+    // Diameters along the pose's axes (a covariance ellipsoid: principal axes, 2 k σ).
+    void ellipsoid(const Iso& pose, const Vec3& diameter, const Rgba& color);
     void box(const Iso& pose, const Vec3& size, const Rgba& color);
     void cylinder(const Iso& pose, float radius, float length, const Rgba& color); // centred, along z
 
@@ -149,4 +151,4 @@ class Scene
     std::vector<Label> labels_;
 };
 
-} // namespace lio_viz
+} // namespace debug_viz

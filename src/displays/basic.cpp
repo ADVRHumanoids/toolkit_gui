@@ -1,4 +1,5 @@
 // Display base, and the displays without heavy data: Grid, TF, Path, Odometry.
+#include "displays/covariance.hpp"
 #include "displays/display.hpp"
 
 #include <imgui.h>
@@ -10,7 +11,7 @@
 #include <cstring>
 #include <deque>
 
-namespace lio_viz {
+namespace debug_viz {
 
 bool Placement::place(const Context& ctx)
 {
@@ -314,6 +315,10 @@ class PathDisplay : public Display
     std::unique_ptr<GpuBuffer<ColorVertex>> buffer_, next_;
 };
 
+// RViz's Odometry, plus what debugging an estimator needs: the position covariance as an
+// ellipsoid and the yaw's as a fan (k σ), a trail of every pose, and the body velocity as an arrow
+// with its covariance at the tip. A twist-only message (pose covariance[0] < 0, ROS's "unknown")
+// is drawn at its child frame's TF pose.
 class OdometryDisplay : public Display
 {
   public:
@@ -332,6 +337,21 @@ class OdometryDisplay : public Display
       , position_tolerance_(get<float>(cfg, "position_tolerance", 0.1f))
       , angle_tolerance_(get<float>(cfg, "angle_tolerance", 0.1f))
     {
+        const YAML::Node cov = cfg["covariance"], trail = cfg["trail"], twist = cfg["twist"];
+        cov_.enabled = cov && get<bool>(cov, "enabled", true);
+        cov_.sigmas = cov ? get<float>(cov, "sigmas", 3.0f) : 3.0f;
+        cov_.color = toRgba(cov ? cov["color"] : YAML::Node(), { 1.0f, 0.8f, 0.2f, 1.0f });
+        cov_.alpha = cov ? get<float>(cov, "alpha", 0.3f) : 0.3f;
+        cov_.orientation = cov && get<bool>(cov, "orientation", true);
+        trail_.enabled = trail && get<bool>(trail, "enabled", true);
+        trail_.keep = trail ? get<int>(trail, "keep", 20000) : 20000;
+        trail_.color = toRgba(trail ? trail["color"] : YAML::Node(), color_);
+        trail_.width = trail ? get<float>(trail, "line_width_px", 2.0f) : 2.0f;
+        twist_.enabled = twist && get<bool>(twist, "enabled", true);
+        twist_.scale = twist ? get<float>(twist, "scale", 1.0f) : 1.0f;
+        twist_.color = toRgba(twist ? twist["color"] : YAML::Node(), { 0.2f, 0.6f, 1.0f, 1.0f });
+        twist_.sigmas = twist ? get<float>(twist, "sigmas", 3.0f) : 3.0f;
+        twist_.radius = twist ? get<float>(twist, "shaft_radius", 0.02f) : 0.02f;
     }
 
     void draw(Scene& scene, const Context& ctx) override
@@ -344,23 +364,44 @@ class OdometryDisplay : public Display
             inbox_.clear();
         }
         if (ctx.fixed_frame != fixed_frame_) {
-            poses_.clear();
+            restart();
             fixed_frame_ = ctx.fixed_frame;
         }
+        bool trail_changed = false;
         while (!waiting_.empty() && waiting_.front().placement.place(ctx)) {
-            const auto& w = waiting_.front();
-            add(w.placement.fixed_T_frame * w.pose);
+            const Kept k = toFixed(waiting_.front());
             waiting_.pop_front();
+            add(k);
+            trail_points_.push_back(colorVertex(k.pose.translation(), trail_.color));
+            while (static_cast<int>(trail_points_.size()) > trail_.keep) {
+                trail_points_.pop_front();
+            }
+            trail_changed = true;
         }
         status_ = waiting_.empty() ? "" : "no TF " + ctx.fixed_frame + " <- " + waiting_.front().placement.frame;
+
         Rgba c = color_;
         c.a = alpha_;
-        for (const auto& pose : poses_) {
+        for (const auto& k : kept_) {
             if (arrow_) {
-                scene.arrow(pose, shaft_length_, shaft_radius_, head_length_, head_radius_, c);
+                scene.arrow(k.pose, shaft_length_, shaft_radius_, head_length_, head_radius_, c);
             } else {
-                scene.axes(pose, axes_length_, axes_radius_, alpha_);
+                scene.axes(k.pose, axes_length_, axes_radius_, alpha_);
             }
+        }
+        if (trail_.enabled && trail_changed) {
+            trail_buffer_.upload(std::vector<ColorVertex>(trail_points_.begin(), trail_points_.end()));
+        }
+        if (trail_.enabled && !trail_buffer_.empty()) {
+            scene.colored(trail_buffer_, GL_LINE_STRIP, Mat4::Identity(), trail_.width, alpha_);
+        }
+        std::vector<ColorVertex> fan;
+        for (const auto& k : kept_) {
+            drawUncertainty(scene, k, fan);
+        }
+        if (!fan.empty()) {
+            fan_buffer_.upload(fan);
+            scene.colored(fan_buffer_, GL_LINES, Mat4::Identity(), 2.0f, 1.0f);
         }
     }
 
@@ -370,18 +411,38 @@ class OdometryDisplay : public Display
         sub_ = node->create_subscription<nav_msgs::msg::Odometry>(
           topic_, qos(rclcpp::QoS(5)), [this](nav_msgs::msg::Odometry::SharedPtr msg) {
               received();
-              const auto& p = msg->pose.pose;
-              Iso pose = Iso::Identity();
-              pose.translate(Vec3(p.position.x, p.position.y, p.position.z));
-              pose.rotate(Eigen::Quaternionf(p.orientation.w, p.orientation.x, p.orientation.y,
-                                             p.orientation.z)
-                            .normalized());
+              Pending p;
+              const auto& pose = msg->pose.pose;
+              const auto& pc = msg->pose.covariance;
+              p.twist_only = pc[0] < 0.0;
+              if (p.twist_only) {
+                  p.placement = Placement{ msg->child_frame_id, msg->header.stamp };
+              } else {
+                  p.placement = Placement{ msg->header.frame_id, msg->header.stamp };
+                  p.pose.translate(Vec3(pose.position.x, pose.position.y, pose.position.z));
+                  p.pose.rotate(
+                    Eigen::Quaternionf(pose.orientation.w, pose.orientation.x, pose.orientation.y, pose.orientation.z)
+                      .normalized());
+                  for (int i = 0; i < 3; ++i) {
+                      for (int j = 0; j < 3; ++j) {
+                          p.position_cov(i, j) = pc[6 * i + j];
+                      }
+                  }
+                  p.yaw_variance = pc[35];
+              }
+              const auto& v = msg->twist.twist.linear;
+              p.velocity = Vec3(v.x, v.y, v.z);
+              for (int i = 0; i < 3; ++i) {
+                  for (int j = 0; j < 3; ++j) {
+                      p.velocity_cov(i, j) = msg->twist.covariance[6 * i + j];
+                  }
+              }
               const bool back = wentBack(msg->header.stamp);
               std::lock_guard<std::mutex> lock(mutex_);
               if (back) {
                   inbox_.clear();
               }
-              inbox_.push_back({ Placement{ msg->header.frame_id, msg->header.stamp }, pose });
+              inbox_.push_back(std::move(p));
               if (inbox_.size() > 1000) {
                   inbox_.pop_front();
               }
@@ -392,14 +453,15 @@ class OdometryDisplay : public Display
     {
         std::lock_guard<std::mutex> lock(mutex_);
         inbox_.clear();
-        waiting_.clear();
-        poses_.clear();
+        restart();
     }
 
     void restart() override
     {
         waiting_.clear();
-        poses_.clear();
+        kept_.clear();
+        trail_points_.clear();
+        trail_buffer_.upload({});
     }
 
     void settings() override
@@ -422,39 +484,166 @@ class OdometryDisplay : public Display
         }
         ImGui::DragFloat("position tolerance", &position_tolerance_, 0.01f, 0.0f, 10.0f);
         ImGui::DragFloat("angle tolerance", &angle_tolerance_, 0.01f, 0.0f, 3.14f);
+        ImGui::Checkbox("covariance", &cov_.enabled);
+        if (cov_.enabled) {
+            ImGui::SameLine();
+            ImGui::Checkbox("yaw fan", &cov_.orientation);
+            ImGui::SliderFloat("sigmas", &cov_.sigmas, 0.5f, 10.0f);
+            colorEdit("covariance color", cov_.color);
+            ImGui::SliderFloat("covariance alpha", &cov_.alpha, 0.0f, 1.0f);
+        }
+        ImGui::Checkbox("trail", &trail_.enabled);
+        if (trail_.enabled) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%zu poses", trail_points_.size());
+            ImGui::SliderFloat("trail width (px)", &trail_.width, 1.0f, 10.0f);
+        }
+        ImGui::Checkbox("velocity", &twist_.enabled);
+        if (twist_.enabled) {
+            ImGui::DragFloat("velocity scale (s)", &twist_.scale, 0.01f, 0.01f, 100.0f);
+            ImGui::SliderFloat("velocity sigmas", &twist_.sigmas, 0.0f, 10.0f);
+            colorEdit("velocity color", twist_.color);
+        }
     }
 
   private:
+    struct Pending
+    {
+        Placement placement;
+        Iso pose = Iso::Identity(); // in placement.frame
+        bool twist_only = false;
+        Eigen::Matrix3d position_cov = Eigen::Matrix3d::Constant(-1.0); // header frame
+        double yaw_variance = -1.0;
+        Vec3 velocity = Vec3::Zero(); // child frame
+        Eigen::Matrix3d velocity_cov = Eigen::Matrix3d::Zero(); // child frame
+    };
+    // In the fixed frame.
+    struct Kept
+    {
+        Iso pose = Iso::Identity();
+        std::optional<Ellipsoid> position;
+        float yaw_sigma = -1.0f;
+        Vec3 velocity = Vec3::Zero();
+        std::optional<Ellipsoid> velocity_cov;
+    };
+
+    Kept toFixed(const Pending& p) const
+    {
+        Kept k;
+        k.pose = p.placement.fixed_T_frame * p.pose;
+        const Eigen::Matrix3d R_frame = p.placement.fixed_T_frame.linear().cast<double>();
+        if (!p.twist_only && p.position_cov(0, 0) > 0.0) {
+            k.position = ellipsoid(R_frame * p.position_cov * R_frame.transpose(), 1.0);
+        }
+        if (!p.twist_only && p.yaw_variance > 0.0) {
+            k.yaw_sigma = static_cast<float>(std::sqrt(p.yaw_variance));
+        }
+        const Eigen::Matrix3d R_child = k.pose.linear().cast<double>();
+        k.velocity = k.pose.linear() * p.velocity;
+        if (p.velocity_cov(0, 0) > 0.0) {
+            k.velocity_cov = ellipsoid(R_child * p.velocity_cov * R_child.transpose(), 1.0);
+        }
+        return k;
+    }
+
+    void drawUncertainty(Scene& scene, const Kept& k, std::vector<ColorVertex>& fan) const
+    {
+        const Vec3 p = k.pose.translation();
+        if (cov_.enabled && k.position) {
+            Rgba c = cov_.color;
+            c.a = cov_.alpha;
+            Iso e = Iso::Identity();
+            e.translate(p);
+            e.linear() = k.position->axes;
+            scene.ellipsoid(e, k.position->diameter * cov_.sigmas, c);
+        }
+        if (cov_.enabled && cov_.orientation && k.yaw_sigma > 0.0f) {
+            // ±k σ about the vertical from the heading, at the arrow's length.
+            const Vec3 x = k.pose.linear().col(0);
+            const float heading = std::atan2(x.y(), x.x());
+            const float half = std::min(cov_.sigmas * k.yaw_sigma, 3.14159f);
+            const float r = arrow_ ? shaft_length_ + head_length_ : axes_length_;
+            const int n = 16;
+            Vec3 prev = p;
+            for (int i = 0; i <= n; ++i) {
+                const float a = heading - half + 2.0f * half * i / n;
+                const Vec3 q = p + r * Vec3(std::cos(a), std::sin(a), 0.0f);
+                fan.push_back(colorVertex(prev, cov_.color));
+                fan.push_back(colorVertex(q, cov_.color));
+                prev = q;
+            }
+            fan.push_back(colorVertex(prev, cov_.color));
+            fan.push_back(colorVertex(p, cov_.color));
+        }
+        const float speed = k.velocity.norm();
+        if (twist_.enabled && speed > 1e-4f) {
+            // Arrow along x: a frame with x along the velocity.
+            const Vec3 x = k.velocity / speed;
+            const Vec3 ref = std::abs(x.z()) < 0.9f ? Vec3::UnitZ() : Vec3::UnitY();
+            const Vec3 y = ref.cross(x).normalized();
+            Iso a = Iso::Identity();
+            a.translate(p);
+            a.linear() << x, y, x.cross(y);
+            const float length = speed * twist_.scale;
+            const float head = std::min(0.3f * length, 0.15f);
+            scene.arrow(a, length - head, twist_.radius, head, 2.5f * twist_.radius, twist_.color);
+            if (k.velocity_cov && twist_.sigmas > 0.0f) {
+                Rgba c = twist_.color;
+                c.a = 0.3f;
+                Iso e = Iso::Identity();
+                e.translate(p + k.velocity * twist_.scale);
+                e.linear() = k.velocity_cov->axes;
+                scene.ellipsoid(e, k.velocity_cov->diameter * twist_.sigmas * twist_.scale, c);
+            }
+        }
+    }
+
     // RViz: a pose is kept if it moved past a tolerance from the last kept one. With keep 1 the
     // pose always follows the latest message.
-    void add(const Iso& pose)
+    void add(const Kept& k)
     {
-        if (keep_ > 1 && !poses_.empty()) {
-            const Iso& last = poses_.back();
-            const float moved = (pose.translation() - last.translation()).norm();
-            const float turned = Eigen::AngleAxisf(last.rotation().transpose() * pose.rotation()).angle();
+        if (keep_ > 1 && !kept_.empty()) {
+            const Iso& last = kept_.back().pose;
+            const float moved = (k.pose.translation() - last.translation()).norm();
+            const float turned = Eigen::AngleAxisf(last.rotation().transpose() * k.pose.rotation()).angle();
             if (moved < position_tolerance_ && turned < angle_tolerance_) {
                 return;
             }
         }
-        poses_.push_back(pose);
-        while (static_cast<int>(poses_.size()) > keep_) {
-            poses_.pop_front();
+        kept_.push_back(k);
+        while (static_cast<int>(kept_.size()) > keep_) {
+            kept_.pop_front();
         }
     }
 
-    struct Pending
-    {
-        Placement placement;
-        Iso pose;
-    };
     int keep_;
     bool arrow_;
     Rgba color_;
     float alpha_, shaft_length_, shaft_radius_, head_length_, head_radius_, axes_length_, axes_radius_;
     float position_tolerance_, angle_tolerance_;
+    struct
+    {
+        bool enabled = false, orientation = true;
+        float sigmas = 3.0f, alpha = 0.3f;
+        Rgba color;
+    } cov_;
+    struct
+    {
+        bool enabled = false;
+        int keep = 20000;
+        float width = 2.0f;
+        Rgba color;
+    } trail_;
+    struct
+    {
+        bool enabled = false;
+        float scale = 1.0f, sigmas = 3.0f, radius = 0.02f;
+        Rgba color;
+    } twist_;
     std::deque<Pending> inbox_, waiting_;
-    std::deque<Iso> poses_;
+    std::deque<Kept> kept_;
+    std::deque<ColorVertex> trail_points_;
+    GpuBuffer<ColorVertex> trail_buffer_, fan_buffer_;
     std::string fixed_frame_;
 };
 
@@ -487,8 +676,11 @@ std::unique_ptr<Display> makeDisplay(const YAML::Node& cfg)
     if (type == "RobotModel") {
         return makeRobotModel(cfg);
     }
+    if (type == "Plot") {
+        return makePlot(cfg);
+    }
     throw std::invalid_argument("Display '" + get<std::string>(cfg, "name", "") +
                                 "': unknown type '" + type + "'");
 }
 
-} // namespace lio_viz
+} // namespace debug_viz

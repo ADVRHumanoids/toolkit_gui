@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(lio_mapping_gui)
+project(robot_debug_viz)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,19 +15,19 @@ find_package(ament_cmake REQUIRED)
 # "imgui" (Ubuntu's libimgui-dev, whose library includes the backends).
 find_package(imgui CONFIG QUIET)
 if(TARGET imgui::imgui)
-    set(LIO_GUI_IMGUI imgui::imgui)
+    set(VIZ_IMGUI imgui::imgui)
 else()
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
         pkg_check_modules(IMGUI QUIET IMPORTED_TARGET imgui)
         if(IMGUI_FOUND)
-            set(LIO_GUI_IMGUI PkgConfig::IMGUI)
+            set(VIZ_IMGUI PkgConfig::IMGUI)
         endif()
     endif()
 endif()
 
-set(LIO_GUI_BUILD OFF)
-if(LIO_GUI_IMGUI)
+set(VIZ_BUILD OFF)
+if(VIZ_IMGUI)
     set(OpenGL_GL_PREFERENCE GLVND)
     find_package(OpenGL REQUIRED)
     find_package(GLEW REQUIRED)
@@ -53,22 +53,22 @@ if(LIO_GUI_IMGUI)
     if(IMGUI_BACKENDS_DIR AND EXISTS ${IMGUI_BACKENDS_DIR}/imgui_impl_opengl3.h)
         include(CheckCXXSourceCompiles)
         set(CMAKE_REQUIRED_INCLUDES ${IMGUI_BACKENDS_DIR})
-        set(CMAKE_REQUIRED_LIBRARIES ${LIO_GUI_IMGUI})
+        set(CMAKE_REQUIRED_LIBRARIES ${VIZ_IMGUI})
         check_cxx_source_compiles(
             "#include <imgui.h>
             #include <imgui_impl_glfw.h>
             #include <imgui_impl_opengl3.h>
             int main() { ImGui_ImplGlfw_InitForOpenGL(nullptr, true); ImGui_ImplOpenGL3_Init(nullptr); }"
-            LIO_GUI_IMGUI_BACKENDS
+            VIZ_IMGUI_BACKENDS
         )
         unset(CMAKE_REQUIRED_INCLUDES)
         unset(CMAKE_REQUIRED_LIBRARIES)
-        set(LIO_GUI_BUILD ${LIO_GUI_IMGUI_BACKENDS})
+        set(VIZ_BUILD ${VIZ_IMGUI_BACKENDS})
     endif()
 endif()
 
-if(NOT LIO_GUI_BUILD)
-    message(STATUS "imgui (with its GLFW and OpenGL3 backends) not found: lio_mapping_gui is not built")
+if(NOT VIZ_BUILD)
+    message(STATUS "imgui (with its GLFW and OpenGL3 backends) not found: robot_debug_viz is not built")
     ament_package()
     return()
 endif()
@@ -87,9 +87,10 @@ find_package(Eigen3 REQUIRED)
 find_package(yaml-cpp REQUIRED)
 find_package(urdfdom REQUIRED)
 find_package(assimp REQUIRED)
+find_package(rosidl_typesupport_introspection_cpp REQUIRED)
 
 add_executable(
-    lio_viz
+    robot_debug_viz
     src/main.cpp
     src/config.cpp
     src/scene.cpp
@@ -100,12 +101,19 @@ add_executable(
     src/displays/grid_map.cpp
     src/displays/markers.cpp
     src/displays/robot_model.cpp
+    src/displays/plot.cpp
+    src/field.cpp
+    third_party/implot/implot.cpp
+    third_party/implot/implot_items.cpp
 )
-target_include_directories(lio_viz PRIVATE src)
-target_include_directories(lio_viz SYSTEM PRIVATE ${IMGUI_BACKENDS_DIR})
+target_include_directories(robot_debug_viz PRIVATE src)
+# ImPlot v0.16 (MIT, third_party/implot/LICENSE): for imgui 1.90.
+target_include_directories(robot_debug_viz SYSTEM PRIVATE third_party/implot)
+set_source_files_properties(third_party/implot/implot.cpp third_party/implot/implot_items.cpp PROPERTIES COMPILE_OPTIONS "-w")
+target_include_directories(robot_debug_viz SYSTEM PRIVATE ${IMGUI_BACKENDS_DIR})
 target_link_libraries(
-    lio_viz
-    ${LIO_GUI_IMGUI}
+    robot_debug_viz
+    ${VIZ_IMGUI}
     glfw
     GLEW::GLEW
     OpenGL::GL
@@ -115,7 +123,7 @@ target_link_libraries(
     assimp::assimp
 )
 ament_target_dependencies(
-    lio_viz
+    robot_debug_viz
     rclcpp
     std_msgs
     sensor_msgs
@@ -126,9 +134,10 @@ ament_target_dependencies(
     tf2_ros
     tf2_msgs
     ament_index_cpp
+    rosidl_typesupport_introspection_cpp
 )
 
-install(TARGETS lio_viz DESTINATION lib/${PROJECT_NAME})
+install(TARGETS robot_debug_viz DESTINATION lib/${PROJECT_NAME})
 install(
     DIRECTORY
         config
