@@ -87,6 +87,9 @@ int main(int argc, char** argv)
     auto node = std::make_shared<rclcpp::Node>(
       "robot_debug_viz", rclcpp::NodeOptions().automatically_declare_parameters_from_overrides(true));
     const auto log = node->get_logger();
+    // use_sim_time not set: it follows the ROS graph, sim time while /clock has a publisher.
+    const bool auto_clock =
+      node->get_node_parameters_interface()->get_parameter_overrides().count("use_sim_time") == 0;
 
     const std::string preset_name = param<std::string>(*node, "preset", "default");
     Preset preset;
@@ -299,6 +302,13 @@ int main(int argc, char** argv)
             scene.flushLabels(ImGui::GetBackgroundDrawList());
 
             if (std::chrono::steady_clock::now() - frames_at > std::chrono::seconds(1)) {
+                if (auto_clock) {
+                    const bool sim = node->count_publishers("/clock") > 0;
+                    if (sim != node->get_parameter("use_sim_time").as_bool()) {
+                        node->set_parameter(rclcpp::Parameter("use_sim_time", sim));
+                        RCLCPP_INFO(log, "%s", sim ? "/clock is published: sim time" : "no /clock publisher: wall time");
+                    }
+                }
                 frames = tf.frames();
                 frames_at = std::chrono::steady_clock::now();
             }
@@ -327,9 +337,9 @@ int main(int argc, char** argv)
                     ImGui::SameLine();
                     ImGui::TextDisabled("distance %.1f m, yaw %.2f, pitch %.2f", camera.distance, camera.yaw,
                                         camera.pitch);
-                    ImGui::TextDisabled("%.0f fps, %s time %.1f", io.Framerate,
+                    ImGui::TextDisabled("%.0f fps, %s time%s %.1f", io.Framerate,
                                         node->get_parameter("use_sim_time").as_bool() ? "sim" : "wall",
-                                        node->now().seconds());
+                                        auto_clock ? " (auto)" : "", node->now().seconds());
                     if (!can_record) {
                         ImGui::TextDisabled("record: ffmpeg not found");
                     } else if (!recorder.active()) {

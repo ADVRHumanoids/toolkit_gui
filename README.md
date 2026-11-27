@@ -10,7 +10,7 @@ presets in `share/<package>/config/viz/`; in the Kyon workspace its own forest r
 once.
 
 ```bash
-ros2 launch robot_debug_viz viz.launch.py preset:=<preset.yaml> [use_sim_time:=true]
+ros2 launch robot_debug_viz viz.launch.py preset:=<preset.yaml>
 ```
 
 Mouse: left orbits, middle (or shift + left) pans, right and wheel zoom; F resets the view, H hides
@@ -21,6 +21,7 @@ the displays panel, P the plots, space pauses the plots.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `preset` | string | `default` | A preset file path, or a name in `config/`. |
+| `use_sim_time` | bool | unset | Unset: follows the ROS graph, sim time while `/clock` has a publisher (checked each second). Set: fixed. `viz.launch.py`: `auto` (default), `true` or `false`. |
 | `fixed_frame` | string | preset's | Frame everything is drawn in. |
 | `follow_frame` | string | preset's | The view follows this frame (empty: fixed view). |
 | `view_focal` | double[3] | preset's | View focal point in the fixed frame. |
