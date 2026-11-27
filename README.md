@@ -14,7 +14,8 @@ ros2 launch toolkit_gui viz.launch.py preset:=<preset.yaml>
 ```
 
 Mouse: left orbits, middle (or shift + left) pans, right and wheel zoom; F resets the view, H hides
-the displays panel, P the plots, space pauses the plots.
+the displays panel, P the plots, space pauses the plots. Over the plots the wheel scrolls them;
+Ctrl + wheel zooms one (paused: the time axis too).
 
 ## Parameters
 

@@ -110,7 +110,8 @@ class PlotDisplay : public Display
             std::lock_guard<std::mutex> lock(tl.mutex);
             latest = tl.latest, window = tl.window, paused = tl.paused;
         }
-        if (!ImPlot::BeginPlot(name_.c_str(), ImVec2(-1, height_))) {
+        // No child window: ImPlot's would capture the wheel, which scrolls the Plots window.
+        if (!ImPlot::BeginPlot(name_.c_str(), ImVec2(-1, height_), ImPlotFlags_NoChild)) {
             return;
         }
         ImPlot::SetupAxes("t (s)", y_label_.empty() ? nullptr : y_label_.c_str(), ImPlotAxisFlags_None,
@@ -427,7 +428,7 @@ void plotControls()
     ImGui::SameLine();
     ImGui::TextDisabled("t = %.1f s", t.latest);
     if (t.paused) {
-        ImGui::TextDisabled("paused: drag and zoom the plots; the data keeps coming");
+        ImGui::TextDisabled("paused: drag, or Ctrl + wheel to zoom; the data keeps coming");
     }
 }
 

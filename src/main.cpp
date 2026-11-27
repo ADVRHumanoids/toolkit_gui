@@ -172,6 +172,7 @@ int main(int argc, char** argv)
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImPlot::CreateContext();
+    ImPlot::GetInputMap().ZoomMod = ImGuiMod_Ctrl; // the wheel scrolls the Plots window, Ctrl + wheel zooms a plot
     ImGui::GetIO().IniFilename = nullptr;
     ImGui::StyleColorsDark();
     ImGui_ImplGlfw_InitForOpenGL(window, true);
@@ -329,7 +330,8 @@ int main(int argc, char** argv)
                     ImGui::SameLine();
                     ImGui::Checkbox("yaw", &follow_yaw);
                     colorEdit("background", background);
-                    ImGui::TextDisabled(has_plots ? "H hides this panel, P the plots" : "H hides this panel");
+                    ImGui::TextDisabled(has_plots ? "H hides this panel, P the plots (Ctrl + wheel zooms one)"
+                                                  : "H hides this panel");
                     if (ImGui::Button("reset view (F)")) {
                         camera = preset.camera;
                         follow = preset.view_target;
