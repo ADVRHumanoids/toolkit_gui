@@ -8,7 +8,7 @@
 #include <cmath>
 #include <limits>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 namespace {
 
@@ -286,4 +286,4 @@ std::unique_ptr<Display> makeGridMap(const YAML::Node& cfg)
     return std::make_unique<GridMapDisplay>(cfg);
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

@@ -1,4 +1,4 @@
-# AGENTS.md: robot_debug_viz
+# AGENTS.md: toolkit_gui
 
 Dear ImGui debug viewer (RViz-like 3D displays and ImPlot time-series plots). A git submodule of
 `lio_mapping` and `factor_graph_state_estimation`; robots' presets live in those packages. User docs:

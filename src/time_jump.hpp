@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <mutex>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 // Tells a log replayed again from stamps arriving late, in bursts or repeated (network bridges).
 // A stamp over `threshold` behind the newest opens a candidate timeline. It is confirmed when, for
@@ -73,4 +73,4 @@ class TimeJumpDetector
     int count_ = 0;
 };
 
-} // namespace debug_viz
+} // namespace toolkit_gui

@@ -13,7 +13,7 @@
 #include <map>
 #include <set>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 namespace {
 
@@ -238,7 +238,7 @@ class RobotModelDisplay : public Display
             }
             if (!failed.empty()) {
                 model->notes = std::to_string(failed.size()) + " meshes not loaded, e.g. " + *failed.begin();
-                RCLCPP_WARN(rclcpp::get_logger("robot_debug_viz"), "RobotModel: %s", model->notes.c_str());
+                RCLCPP_WARN(rclcpp::get_logger("toolkit_gui"), "RobotModel: %s", model->notes.c_str());
             }
         }
         std::lock_guard<std::mutex> lock(mutex_);
@@ -271,4 +271,4 @@ std::unique_ptr<Display> makeRobotModel(const YAML::Node& cfg)
     return std::make_unique<RobotModelDisplay>(cfg);
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

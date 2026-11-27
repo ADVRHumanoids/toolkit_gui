@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 TfCache::TfCache(const rclcpp::Node::SharedPtr& node, double jump_s, double confirm_s)
   : buffer_(std::make_shared<tf2_ros::Buffer>(node->get_clock(), tf2::durationFromSec(120.0)))
@@ -78,4 +78,4 @@ std::vector<std::string> TfCache::frames() const
     return names;
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

@@ -10,7 +10,7 @@
 #include <map>
 #include <utility>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 namespace {
 
@@ -331,4 +331,4 @@ std::unique_ptr<Display> makeMarkers(const YAML::Node& cfg, bool array)
     return std::make_unique<MarkerDisplay>(cfg, array);
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

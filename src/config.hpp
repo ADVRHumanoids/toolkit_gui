@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 // A layout like an .rviz file: global options, view, displays (config/*.yaml).
 struct Preset
@@ -34,4 +34,4 @@ T get(const YAML::Node& node, const char* key, const T& fallback)
     return node[key] ? node[key].as<T>() : fallback;
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

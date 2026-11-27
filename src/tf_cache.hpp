@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 class TfCache
 {
@@ -48,4 +48,4 @@ class TfCache
     std::unique_ptr<TimeJumpDetector> jump_;
 };
 
-} // namespace debug_viz
+} // namespace toolkit_gui

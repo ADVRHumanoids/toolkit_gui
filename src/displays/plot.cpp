@@ -20,7 +20,7 @@
 #include <limits>
 #include <map>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 namespace {
 
@@ -431,4 +431,4 @@ void plotControls()
     }
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

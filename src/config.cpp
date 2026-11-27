@@ -2,7 +2,7 @@
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 std::string presetPath(const std::string& name_or_path)
 {
@@ -10,7 +10,7 @@ std::string presetPath(const std::string& name_or_path)
         (name_or_path.size() > 5 && name_or_path.substr(name_or_path.size() - 5) == ".yaml")) {
         return name_or_path;
     }
-    return ament_index_cpp::get_package_share_directory("robot_debug_viz") + "/config/" +
+    return ament_index_cpp::get_package_share_directory("toolkit_gui") + "/config/" +
            name_or_path + ".yaml";
 }
 
@@ -45,4 +45,4 @@ Preset loadPreset(const std::string& path)
     return p;
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

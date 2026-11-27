@@ -6,7 +6,7 @@
 
 #include <Eigen/Eigenvalues>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 struct Ellipsoid
 {
@@ -33,4 +33,4 @@ inline std::optional<Ellipsoid> ellipsoid(const Eigen::Matrix3d& covariance, dou
     return e;
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

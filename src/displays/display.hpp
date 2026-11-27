@@ -14,7 +14,7 @@
 #include <optional>
 #include <string>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 struct Context
 {
@@ -134,4 +134,4 @@ void plotControls();
 // ImGui colour edit of an Rgba (alpha excluded).
 bool colorEdit(const char* label, Rgba& color);
 
-} // namespace debug_viz
+} // namespace toolkit_gui

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(robot_debug_viz)
+project(toolkit_gui)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -68,7 +68,7 @@ if(VIZ_IMGUI)
 endif()
 
 if(NOT VIZ_BUILD)
-    message(STATUS "imgui (with its GLFW and OpenGL3 backends) not found: robot_debug_viz is not built")
+    message(STATUS "imgui (with its GLFW and OpenGL3 backends) not found: toolkit_gui is not built")
     ament_package()
     return()
 endif()
@@ -90,7 +90,7 @@ find_package(assimp REQUIRED)
 find_package(rosidl_typesupport_introspection_cpp REQUIRED)
 
 add_executable(
-    robot_debug_viz
+    toolkit_gui
     src/main.cpp
     src/config.cpp
     src/scene.cpp
@@ -106,13 +106,13 @@ add_executable(
     third_party/implot/implot.cpp
     third_party/implot/implot_items.cpp
 )
-target_include_directories(robot_debug_viz PRIVATE src)
+target_include_directories(toolkit_gui PRIVATE src)
 # ImPlot v0.16 (MIT, third_party/implot/LICENSE): for imgui 1.90.
-target_include_directories(robot_debug_viz SYSTEM PRIVATE third_party/implot)
+target_include_directories(toolkit_gui SYSTEM PRIVATE third_party/implot)
 set_source_files_properties(third_party/implot/implot.cpp third_party/implot/implot_items.cpp PROPERTIES COMPILE_OPTIONS "-w")
-target_include_directories(robot_debug_viz SYSTEM PRIVATE ${IMGUI_BACKENDS_DIR})
+target_include_directories(toolkit_gui SYSTEM PRIVATE ${IMGUI_BACKENDS_DIR})
 target_link_libraries(
-    robot_debug_viz
+    toolkit_gui
     ${VIZ_IMGUI}
     glfw
     GLEW::GLEW
@@ -123,7 +123,7 @@ target_link_libraries(
     assimp::assimp
 )
 ament_target_dependencies(
-    robot_debug_viz
+    toolkit_gui
     rclcpp
     std_msgs
     sensor_msgs
@@ -137,7 +137,7 @@ ament_target_dependencies(
     rosidl_typesupport_introspection_cpp
 )
 
-install(TARGETS robot_debug_viz DESTINATION lib/${PROJECT_NAME})
+install(TARGETS toolkit_gui DESTINATION lib/${PROJECT_NAME})
 install(
     DIRECTORY
         config

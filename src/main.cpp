@@ -1,6 +1,6 @@
-// robot_debug_viz: RViz-like layouts (YAML presets) and time-series plots in a Dear ImGui window.
+// toolkit_gui: RViz-like layouts (YAML presets) and time-series plots in a Dear ImGui window.
 //
-//   ros2 run robot_debug_viz robot_debug_viz --ros-args -p preset:=<path>.yaml
+//   ros2 run toolkit_gui toolkit_gui --ros-args -p preset:=<path>.yaml
 //
 // Parameters: preset (a path, or a name in this package's config/), fixed_frame, follow_frame, view_focal ([x, y, z]),
 // view_distance, enable.<Display> (bool), topic.<Display> (string), screenshot (.ppm written
@@ -33,7 +33,7 @@
 
 namespace {
 
-using namespace debug_viz;
+using namespace toolkit_gui;
 
 template <class T>
 T param(const rclcpp::Node& node, const std::string& name, const T& fallback)
@@ -85,7 +85,7 @@ int main(int argc, char** argv)
 {
     rclcpp::init(argc, argv);
     auto node = std::make_shared<rclcpp::Node>(
-      "robot_debug_viz", rclcpp::NodeOptions().automatically_declare_parameters_from_overrides(true));
+      "toolkit_gui", rclcpp::NodeOptions().automatically_declare_parameters_from_overrides(true));
     const auto log = node->get_logger();
     // use_sim_time not set: it follows the ROS graph, sim time while /clock has a publisher.
     const bool auto_clock =
@@ -153,7 +153,7 @@ int main(int argc, char** argv)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_SAMPLES, 4);
-    GLFWwindow* window = glfwCreateWindow(1600, 1000, ("robot_debug_viz: " + preset_name).c_str(), nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(1600, 1000, ("toolkit_gui: " + preset_name).c_str(), nullptr, nullptr);
     if (!window) {
         RCLCPP_FATAL(log, "No OpenGL 3.3 window");
         glfwTerminate();
@@ -347,7 +347,7 @@ int main(int argc, char** argv)
                             char stamp[32];
                             const std::time_t now = std::time(nullptr);
                             std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", std::localtime(&now));
-                            const auto path = record_dir + "/robot_debug_viz_" + stamp + ".mp4";
+                            const auto path = record_dir + "/toolkit_gui_" + stamp + ".mp4";
                             if (recorder.start(path, width, height, record_fps)) {
                                 RCLCPP_INFO(log, "Recording %s", path.c_str());
                             }

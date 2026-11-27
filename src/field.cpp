@@ -8,7 +8,7 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 namespace {
 
@@ -171,4 +171,4 @@ std::optional<double> MessageReader::value(const Path& path) const
     return primitive(path.steps.back().member->type_id_, p);
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

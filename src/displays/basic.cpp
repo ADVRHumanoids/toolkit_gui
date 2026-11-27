@@ -11,7 +11,7 @@
 #include <cstring>
 #include <deque>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 bool Placement::place(const Context& ctx)
 {
@@ -683,4 +683,4 @@ std::unique_ptr<Display> makeDisplay(const YAML::Node& cfg)
                                 "': unknown type '" + type + "'");
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

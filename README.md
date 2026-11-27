@@ -1,4 +1,4 @@
-# robot_debug_viz
+# toolkit_gui
 
 A Dear ImGui debug viewer for robot software, RViz-like and lighter: clouds, paths, odometry
 with covariance ellipsoids, elevation maps, markers, TF and the robot model in 3D, and time-series
@@ -10,7 +10,7 @@ presets in `share/<package>/config/viz/`; in the Kyon workspace its own forest r
 once.
 
 ```bash
-ros2 launch robot_debug_viz viz.launch.py preset:=<preset.yaml>
+ros2 launch toolkit_gui viz.launch.py preset:=<preset.yaml>
 ```
 
 Mouse: left orbits, middle (or shift + left) pans, right and wheel zoom; F resets the view, H hides
@@ -33,7 +33,7 @@ the displays panel, P the plots, space pauses the plots.
 | `time_jump_cleanup` | bool | `true` | When a log is replayed again, clear the TF buffer and the displays' kept data. Detected from `/clock` going back (use_sim_time), or from stamps going back and staying on the earlier timeline. |
 | `time_jump` | double | `5.0` | Seconds the stamps (or `/clock`) must go back. |
 | `time_jump_confirm` | double | `1.0` | Wall seconds the earlier timeline must keep arriving before the cleanup. |
-| `record_dir` | string | `$HOME` | Where the record button writes `robot_debug_viz_<date>_<time>.mp4` (needs `ffmpeg`). |
+| `record_dir` | string | `$HOME` | Where the record button writes `toolkit_gui_<date>_<time>.mp4` (needs `ffmpeg`). |
 | `record_fps` | int | `30` | Video frame rate. |
 | `record` | bool | `false` | Starts recording at once. |
 

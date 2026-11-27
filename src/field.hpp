@@ -16,7 +16,7 @@ namespace rcpputils {
 class SharedLibrary;
 }
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 class MessageReader
 {
@@ -52,4 +52,4 @@ class MessageReader
     std::unique_ptr<std::max_align_t[]> message_;
 };
 
-} // namespace debug_viz
+} // namespace toolkit_gui

@@ -1,6 +1,6 @@
-"""robot_debug_viz on whatever is being published (live robot, sim, a bag played elsewhere).
+"""toolkit_gui on whatever is being published (live robot, sim, a bag played elsewhere).
 
-  ros2 launch robot_debug_viz viz.launch.py preset:=<preset.yaml> [use_sim_time:=true|false]
+  ros2 launch toolkit_gui viz.launch.py preset:=<preset.yaml> [use_sim_time:=true|false]
 
 preset: a path, or a name in this package's config/ (default). Robots' presets live in their
 packages: share/<package>/config/viz/ of lio_mapping and factor_graph_state_estimation.
@@ -30,9 +30,9 @@ def _setup(context):
             params[name] = arg(name)
     return [
         Node(
-            package="robot_debug_viz",
-            executable="robot_debug_viz",
-            name="robot_debug_viz",
+            package="toolkit_gui",
+            executable="toolkit_gui",
+            name="toolkit_gui",
             output="screen",
             parameters=[params],
         )

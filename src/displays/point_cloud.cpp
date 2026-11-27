@@ -9,7 +9,7 @@
 #include <deque>
 #include <limits>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 namespace {
 
@@ -275,4 +275,4 @@ std::unique_ptr<Display> makePointCloud(const YAML::Node& cfg)
     return std::make_unique<PointCloudDisplay>(cfg);
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstddef>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 namespace {
 
@@ -560,4 +560,4 @@ void Scene::flushLabels(ImDrawList* list)
     labels_.clear();
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui

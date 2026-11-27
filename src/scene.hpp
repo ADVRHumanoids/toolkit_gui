@@ -11,7 +11,7 @@
 
 struct ImDrawList;
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 using Mat4 = Eigen::Matrix4f;
 using Iso = Eigen::Isometry3f;
@@ -151,4 +151,4 @@ class Scene
     std::vector<Label> labels_;
 };
 
-} // namespace debug_viz
+} // namespace toolkit_gui

@@ -5,7 +5,7 @@
 #include <csignal>
 #include <cstdlib>
 
-namespace debug_viz {
+namespace toolkit_gui {
 
 namespace {
 
@@ -133,4 +133,4 @@ void Recorder::write()
     }
 }
 
-} // namespace debug_viz
+} // namespace toolkit_gui
