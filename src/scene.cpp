@@ -553,7 +553,9 @@ void Scene::image(const GpuTexture& texture, const Mat4& model, float alpha)
     glBindTexture(GL_TEXTURE_2D, texture.id());
     glUniform1i(glGetUniformLocation(image_prog_, "u_texture"), 0);
     glBindVertexArray(quad_vao_);
+    glDepthMask(GL_FALSE);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDepthMask(GL_TRUE);
     glBindVertexArray(0);
     glBindTexture(GL_TEXTURE_2D, 0);
 }

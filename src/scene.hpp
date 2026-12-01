@@ -131,7 +131,8 @@ class Scene
                  float alpha = 1.0f);
     void mesh(const GpuBuffer<MeshVertex>& buffer, const Mat4& model, const Rgba& tint);
     // The texture on the unit square [0, 1]² of the model's xy plane, texel (0, 0) at the origin.
-    // Texels with alpha 0 are not drawn.
+    // Texels with alpha 0 are not drawn. Writes no depth (as RViz's translucent maps): what is drawn
+    // after it, as paths and goals on a costmap, shows over it.
     void image(const GpuTexture& texture, const Mat4& model, float alpha);
 
     // Primitives with RViz's conventions: arrow along x from the pose's origin.
