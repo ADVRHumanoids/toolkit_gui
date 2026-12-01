@@ -6,6 +6,7 @@
 // view_distance, enable.<Display> (bool), topic.<Display> (string), screenshot (.ppm written
 // after screenshot_after seconds, then exit), record_dir and record_fps (the record button: an
 // .mp4 of the window, encoded by ffmpeg), record (start recording at once).
+#include "add_display.hpp"
 #include "config.hpp"
 #include "displays/display.hpp"
 #include "scene.hpp"
@@ -28,6 +29,7 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <thread>
 #include <utility>
 
@@ -190,6 +192,9 @@ int main(int argc, char** argv)
         }
         // On /clock (use_sim_time), the clock going back is a replay restart for sure. tf2_ros's
         // Buffer clears itself then.
+        // The jump callback (executor thread) reads displays; the render thread adds to it.
+        std::mutex displays_mutex;
+        std::vector<std::pair<std::chrono::steady_clock::time_point, std::unique_ptr<Display>>> removed;
         rclcpp::JumpHandler::SharedPtr clock_jump;
         if (time_jump > 0.0) {
             rcl_jump_threshold_t threshold{};
@@ -198,9 +203,10 @@ int main(int argc, char** argv)
             threshold.min_backward.nanoseconds = -static_cast<std::int64_t>(time_jump * 1e9);
             clock_jump = node->get_clock()->create_jump_callback(
               nullptr,
-              [&displays, &tf, log](const rcl_time_jump_t&) {
+              [&displays, &displays_mutex, &tf, log](const rcl_time_jump_t&) {
                   RCLCPP_INFO(log, "/clock went back: dropping older data");
                   tf.resetJump();
+                  std::lock_guard<std::mutex> lock(displays_mutex);
                   for (auto& d : displays) {
                       d->requestRestart();
                   }
@@ -323,6 +329,8 @@ int main(int argc, char** argv)
                                                     ImVec2(std::max(200.0f, io.DisplaySize.x * 0.8f), io.DisplaySize.y));
                 ImGui::Begin("Displays", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
                 panel_width = ImGui::GetWindowWidth();
+                // Everything but the add button scrolls: the button stays at the bottom.
+                ImGui::BeginChild("scroll", ImVec2(0, -(addDisplayButtonHeight() + ImGui::GetStyle().ItemSpacing.y)));
                 if (ImGui::CollapsingHeader("Global", ImGuiTreeNodeFlags_DefaultOpen)) {
                     std::string fixed = ctx.fixed_frame;
                     if (frameCombo("fixed frame", fixed, frames, false)) {
@@ -376,8 +384,36 @@ int main(int argc, char** argv)
                     }
                 }
                 ImGui::Separator();
-                for (auto& d : displays) {
-                    d->panel(ctx);
+                std::size_t remove = displays.size();
+                for (std::size_t k = 0; k < displays.size(); ++k) {
+                    if (displays[k]->panel(ctx)) {
+                        remove = k;
+                    }
+                }
+                ImGui::EndChild();
+                if (remove < displays.size()) {
+                    // Callbacks already running still use it: destroyed a second later.
+                    displays[remove]->stop();
+                    RCLCPP_INFO(log, "Removed display %s", displays[remove]->name().c_str());
+                    std::lock_guard<std::mutex> lock(displays_mutex);
+                    removed.emplace_back(std::chrono::steady_clock::now(), std::move(displays[remove]));
+                    displays.erase(displays.begin() + static_cast<std::ptrdiff_t>(remove));
+                }
+                removed.erase(std::remove_if(removed.begin(), removed.end(),
+                                             [](const auto& r) {
+                                                 return std::chrono::steady_clock::now() - r.first > std::chrono::seconds(1);
+                                             }),
+                              removed.end());
+                std::vector<std::string> names;
+                for (const auto& d : displays) {
+                    names.push_back(d->name());
+                }
+                if (const auto cfg = addDisplayButton(*node, names)) {
+                    auto d = makeDisplay(*cfg);
+                    d->start(node);
+                    RCLCPP_INFO(log, "Added display %s", d->name().c_str());
+                    std::lock_guard<std::mutex> lock(displays_mutex);
+                    displays.push_back(std::move(d));
                 }
                 ImGui::End();
             }
@@ -414,6 +450,7 @@ int main(int argc, char** argv)
         executor.cancel();
         spinner.join();
         displays.clear(); // GL buffers, with the context current
+        removed.clear();
     }
 
     ImGui_ImplOpenGL3_Shutdown();

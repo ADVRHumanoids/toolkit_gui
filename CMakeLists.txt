@@ -94,6 +94,7 @@ find_package(rosidl_typesupport_introspection_cpp REQUIRED)
 add_executable(
     toolkit_gui
     src/main.cpp
+    src/add_display.cpp
     src/config.cpp
     src/scene.cpp
     src/tf_cache.cpp

@@ -67,8 +67,15 @@ class Display
     }
     // Subscribes if enabled. Render thread.
     void start(const rclcpp::Node::SharedPtr& node);
-    // Common controls (enable, topic, status) and settings(). Render thread.
-    void panel(const Context& ctx);
+    // Common controls (enable, topic, status, remove) and settings(); true: remove was clicked.
+    // Render thread.
+    bool panel(const Context& ctx);
+    // Unsubscribes and drops all data, before removal. Render thread.
+    void stop()
+    {
+        sub_.reset();
+        clear();
+    }
     // Restarts if the stamps went back, then draws. Render thread, only while enabled.
     void render(Scene& scene, const Context& ctx)
     {

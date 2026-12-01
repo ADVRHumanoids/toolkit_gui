@@ -10,6 +10,7 @@ and `factor_graph_se` depend on it and keep their robots' presets. User docs:
 |---|---|
 | Window, panels, render loop, Plots window | `src/main.cpp` |
 | Preset loading | `src/config.cpp` |
+| "+ add display" popup (display types per message type) | `src/add_display.cpp` |
 | GL primitives (arrows, ellipsoids, meshes, lines) | `src/scene.cpp` |
 | Display base, Grid, TF, Path, Odometry (covariance, trail, twist) | `src/displays/basic.cpp` |
 | Covariance ellipsoids | `src/displays/covariance.hpp` |

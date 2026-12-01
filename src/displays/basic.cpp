@@ -86,7 +86,7 @@ rclcpp::QoS Display::qos(rclcpp::QoS fallback) const
     return out;
 }
 
-void Display::panel(const Context& ctx)
+bool Display::panel(const Context& ctx)
 {
     (void)ctx;
     ImGui::PushID(name_.c_str());
@@ -101,6 +101,11 @@ void Display::panel(const Context& ctx)
     }
     ImGui::SameLine();
     const bool open = ImGui::TreeNodeEx(name_.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
+    bool remove = false;
+    if (ImGui::BeginPopupContextItem("menu")) {
+        remove = ImGui::MenuItem("remove");
+        ImGui::EndPopup();
+    }
     if (has_topic_ && enabled_) {
         const auto last = last_ns_.load();
         const double age =
@@ -128,9 +133,14 @@ void Display::panel(const Context& ctx)
             ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%s", status_.c_str());
         }
         settings();
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.15f, 0.15f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.7f, 0.2f, 0.2f, 1.0f));
+        remove |= ImGui::Button("x remove");
+        ImGui::PopStyleColor(2);
         ImGui::TreePop();
     }
     ImGui::PopID();
+    return remove;
 }
 
 namespace {

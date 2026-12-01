@@ -17,6 +17,11 @@ Mouse: left orbits, middle (or shift + left) pans, right and wheel zoom; F reset
 the displays panel, P the plots, space pauses the plots. Over the plots the wheel scrolls them;
 Ctrl + wheel zooms one (paused: the time axis too). G arms the 2D Goal Pose tool (`SetGoal`).
 
+"+ add display", at the bottom of the displays panel, adds one as RViz's Add does: by topic
+(double click one of the graph's topics a display can show; its QoS follows the publishers) or by
+display type (name, topic). The "x remove" button inside a display's settings (or its right-click
+menu) removes it. Added and removed displays last until the viewer exits: presets are not written.
+
 ## Parameters
 
 | Parameter | Type | Default | Description |
