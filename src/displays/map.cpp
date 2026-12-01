@@ -73,7 +73,8 @@ class MapDisplay : public Display
             std::lock_guard<std::mutex> lock(mutex_);
             if (pending_) {
                 grid_ = std::move(pending_);
-                placement_ = Placement{ grid_->header.frame_id, grid_->header.stamp };
+                next_placement_ = Placement{ grid_->header.frame_id, grid_->header.stamp };
+                has_next_ = true;
                 dirty_ = true;
             }
             for (const auto& u : updates_) {
@@ -84,8 +85,15 @@ class MapDisplay : public Display
         if (!grid_) {
             return;
         }
-        const auto& info = grid_->info;
-        if (dirty_) {
+        // The shown grid stays until the next one is placed: no blinking while its TF comes (a
+        // costmap in odom, stamped now, waits for the next map -> odom).
+        if (has_next_ && next_placement_.place(ctx)) {
+            placement_ = next_placement_;
+            info_ = grid_->info;
+            has_next_ = false;
+        }
+        const auto& info = info_;
+        if (dirty_ && !has_next_) {
             dirty_ = false;
             if (info.width == 0 || info.height == 0 || grid_->data.size() != std::size_t{ info.width } * info.height) {
                 status_ = "malformed: " + std::to_string(info.width) + " x " + std::to_string(info.height) +
@@ -105,6 +113,9 @@ class MapDisplay : public Display
             texture_->upload(static_cast<int>(info.width), static_cast<int>(info.height), rgba);
         }
         if (!texture_) {
+            if (has_next_) {
+                status_ = "waiting for TF " + ctx.fixed_frame + " <- " + next_placement_.frame;
+            }
             return;
         }
         if (!placement_.place(ctx)) {
@@ -156,6 +167,7 @@ class MapDisplay : public Display
         pending_.reset();
         grid_.reset();
         updates_.clear();
+        has_next_ = false;
         texture_.reset();
     }
 
@@ -215,7 +227,9 @@ class MapDisplay : public Display
     rclcpp::SubscriptionBase::SharedPtr update_sub_;
     nav_msgs::msg::OccupancyGrid::SharedPtr pending_, grid_;
     std::vector<map_msgs::msg::OccupancyGridUpdate::SharedPtr> updates_;
-    Placement placement_;
+    Placement placement_, next_placement_; // shown, and of grid_ until placed
+    nav_msgs::msg::MapMetaData info_;     // of the shown texture
+    bool has_next_ = false;
     std::unique_ptr<GpuTexture> texture_;
 };
 
