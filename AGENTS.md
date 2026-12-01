@@ -1,7 +1,7 @@
 # AGENTS.md: toolkit_gui
 
-Dear ImGui debug viewer (RViz-like 3D displays and ImPlot time-series plots). A git submodule of
-`lio_mapping` and `factor_graph_state_estimation`; robots' presets live in those packages. User docs:
+Dear ImGui debug viewer (RViz-like 3D displays and ImPlot time-series plots). Its own repo; `lio_mapping`
+and `factor_graph_se` depend on it and keep their robots' presets. User docs:
 `README.md`.
 
 ## Layout
@@ -15,7 +15,8 @@ Dear ImGui debug viewer (RViz-like 3D displays and ImPlot time-series plots). A 
 | Covariance ellipsoids | `src/displays/covariance.hpp` |
 | Plot display, shared timeline | `src/displays/plot.cpp` |
 | Fields of any message by path (introspection) | `src/field.cpp` |
-| Clouds, grid maps, markers, robot model | `src/displays/*.cpp` |
+| Clouds, grid maps, occupancy maps, markers, robot model | `src/displays/*.cpp` |
+| 2D Goal Pose tool (a display that takes the left mouse button) | `src/displays/set_goal.cpp` |
 | ImPlot (vendored, do not edit) | `third_party/implot` |
 
 ## Conventions
@@ -24,7 +25,8 @@ Dear ImGui debug viewer (RViz-like 3D displays and ImPlot time-series plots). A 
   introspection type support.
 - GL objects are created, used and destroyed on the render thread only; subscription callbacks
   hand data over under the display's mutex.
-- Robot-specific presets MUST live in the robot's package (`config/viz/`), not here.
+- Robot-specific presets MUST live in the robot's package (`config/viz/`), not here; presets
+  here (`default`, `navigation`) MUST NOT name a robot.
 - Covariances follow ROS: pose position in the header frame, twist in the child frame; a negative
   `covariance[0]` means unknown.
 - The build MUST stay free of warnings (ImPlot's sources are compiled with `-w`).

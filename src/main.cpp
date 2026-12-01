@@ -247,12 +247,14 @@ int main(int argc, char** argv)
                     }
                 }
             }
-            // A click picks (displays with pick); a drag moves the view.
+            // A click picks (displays with pick); a drag moves the view, unless a tool has the button.
+            const bool tool = std::any_of(displays.begin(), displays.end(),
+                                          [](const auto& d) { return d->enabled() && d->capturesMouse(); });
             ctx.click.reset();
             if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                 click_in_view = !io.WantCaptureMouse;
             }
-            if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && click_in_view && !io.KeyShift &&
+            if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && click_in_view && !io.KeyShift && !tool &&
                 ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x == 0.0f &&
                 ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).y == 0.0f) {
                 ctx.click = Eigen::Vector2f(io.MousePos.x, io.MousePos.y);
@@ -266,7 +268,7 @@ int main(int argc, char** argv)
                     const Mat4 v = camera.view(yaw_offset);
                     const Vec3 right = v.block<1, 3>(0, 0).transpose(), up = v.block<1, 3>(1, 0).transpose();
                     camera.focal += (-d.x * right + d.y * up) * s;
-                } else if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                } else if (ImGui::IsMouseDown(ImGuiMouseButton_Left) && !tool) {
                     camera.yaw = wrapAngle(camera.yaw - d.x * 0.005f);
                     camera.pitch = std::clamp(camera.pitch + d.y * 0.005f, -1.57f, 1.57f);
                 } else if (ImGui::IsMouseDown(ImGuiMouseButton_Right)) {

@@ -97,6 +97,28 @@ void main() {
 }
 )";
 
+const char* kImageVs = R"(#version 330 core
+layout(location = 0) in vec2 a_uv;
+uniform mat4 u_mvp;
+out vec2 v_uv;
+void main() {
+    gl_Position = u_mvp * vec4(a_uv, 0.0, 1.0);
+    v_uv = a_uv;
+}
+)";
+
+const char* kImageFs = R"(#version 330 core
+in vec2 v_uv;
+uniform sampler2D u_texture;
+uniform float u_alpha;
+out vec4 o_color;
+void main() {
+    vec4 c = texture(u_texture, v_uv);
+    if (c.a <= 0.0) discard;
+    o_color = vec4(c.rgb, c.a * u_alpha);
+}
+)";
+
 GLuint compile(GLenum type, const char* source, std::string& error)
 {
     const GLuint shader = glCreateShader(type);
@@ -347,6 +369,34 @@ template class GpuBuffer<CloudVertex>;
 template class GpuBuffer<ColorVertex>;
 template class GpuBuffer<MeshVertex>;
 
+GpuTexture::~GpuTexture()
+{
+    if (tex_) {
+        glDeleteTextures(1, &tex_);
+    }
+}
+
+void GpuTexture::upload(int width, int height, const std::vector<std::uint8_t>& rgba)
+{
+    if (!tex_) {
+        glGenTextures(1, &tex_);
+        glBindTexture(GL_TEXTURE_2D, tex_);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    glBindTexture(GL_TEXTURE_2D, tex_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    if (width == width_ && height == height_) {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    } else {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
+    width_ = width, height_ = height;
+}
+
 Vec3 Camera::eye(float yaw_offset) const
 {
     const float y = yaw + yaw_offset;
@@ -393,9 +443,19 @@ bool Scene::init(std::string& error)
     cloud_prog_ = program(kCloudVs, kColorFs, error);
     color_prog_ = program(kColorVs, kColorFs, error);
     mesh_prog_ = program(kMeshVs, kMeshFs, error);
-    if (!cloud_prog_ || !color_prog_ || !mesh_prog_) {
+    image_prog_ = program(kImageVs, kImageFs, error);
+    if (!cloud_prog_ || !color_prog_ || !mesh_prog_ || !image_prog_) {
         return false;
     }
+    const float quad[] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
+    glGenVertexArrays(1, &quad_vao_);
+    glGenBuffers(1, &quad_vbo_);
+    glBindVertexArray(quad_vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, quad_vbo_);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
+    glBindVertexArray(0);
     std::vector<MeshVertex> v;
     std::vector<std::uint32_t> idx;
     unitCylinder(v, idx);
@@ -481,6 +541,23 @@ void Scene::mesh(const GpuBuffer<MeshVertex>& buffer, const Mat4& model, const R
     buffer.draw(GL_TRIANGLES);
 }
 
+void Scene::image(const GpuTexture& texture, const Mat4& model, float alpha)
+{
+    if (texture.empty()) {
+        return;
+    }
+    glUseProgram(image_prog_);
+    setMat4(image_prog_, "u_mvp", proj_ * view_ * model);
+    glUniform1f(glGetUniformLocation(image_prog_, "u_alpha"), alpha);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture.id());
+    glUniform1i(glGetUniformLocation(image_prog_, "u_texture"), 0);
+    glBindVertexArray(quad_vao_);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glBindVertexArray(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 void Scene::arrow(const Iso& pose,
                   float shaft_length,
                   float shaft_radius,
@@ -543,6 +620,26 @@ std::optional<Eigen::Vector2f> Scene::project(const Vec3& position) const
     const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
     return Eigen::Vector2f((x_ + (clip.x() / clip.w() + 1.0f) * 0.5f * width_) / scale.x,
                            (1.0f - clip.y() / clip.w()) * 0.5f * height_ / scale.y);
+}
+
+std::optional<Vec3> Scene::unprojectToPlane(const Eigen::Vector2f& window, float height) const
+{
+    const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+    const float nx = (window.x() * scale.x - x_) / width_ * 2.0f - 1.0f;
+    const float ny = 1.0f - window.y() * scale.y / height_ * 2.0f;
+    const Mat4 inv = (proj_ * view_).inverse();
+    const Eigen::Vector4f n = inv * Eigen::Vector4f(nx, ny, -1.0f, 1.0f);
+    const Eigen::Vector4f f = inv * Eigen::Vector4f(nx, ny, 1.0f, 1.0f);
+    const Vec3 a = n.head<3>() / n.w(), b = f.head<3>() / f.w();
+    const Vec3 d = b - a;
+    if (std::abs(d.z()) < 1e-9f) {
+        return std::nullopt;
+    }
+    const float t = (height - a.z()) / d.z();
+    if (t < 0.0f) {
+        return std::nullopt;
+    }
+    return a + t * d;
 }
 
 void Scene::flushLabels(ImDrawList* list)

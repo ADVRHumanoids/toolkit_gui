@@ -1,0 +1,28 @@
+# Nav2 navigation on an elevation map: costmaps, plans, the lidar cloud and odometry, and the
+# 2D Goal Pose tool (G, then press and drag in the view). Colours are [r, g, b] in 0-255.
+fixed_frame: map
+background: [48, 48, 48]
+view: {type: orbit, target: base_link, distance: 25, yaw: 3.9, pitch: 1.0, focal: [0, 0, 0]}
+displays:
+  - {name: Grid, type: Grid, cell_size: 1, cells: 40, color: [100, 100, 100], alpha: 0.4}
+  - {name: TF, type: TF, enabled: false, scale: 1, show_names: true}
+  - {name: RobotModel, type: RobotModel, topic: /robot_description,
+     qos: {durability: transient_local, depth: 1}}
+  - {name: ElevationMap, type: GridMap, topic: /slam/elevation_map, height_layer: elevation,
+     color_layer: traversability, color_transformer: intensity, autocompute: false, min: 0, max: 1,
+     alpha: 0.6}
+  # Updates patch the latched costmap between full ones.
+  - {name: GlobalCostmap, type: Map, topic: /planner/global/global_costmap/costmap,
+     update_topic: /planner/global/global_costmap/costmap_updates, color_scheme: costmap,
+     alpha: 0.5}
+  - {name: LocalCostmap, type: Map, topic: /planner/local/local_costmap/costmap,
+     update_topic: /planner/local/local_costmap/costmap_updates, color_scheme: costmap,
+     alpha: 0.7, z_offset: 0.02, border: true}
+  - {name: GlobalPath, type: Path, topic: /planner/global/plan, color: [0, 200, 255], line_width_px: 3}
+  - {name: LocalPlan, type: Path, topic: /planner/local/optimal_trajectory, color: [255, 200, 0],
+     line_width_px: 3}
+  - {name: Lidar, type: PointCloud2, topic: /localization/cloud_registered, style: points, pixels: 2,
+     color_transformer: axis}
+  - {name: BaseOdometry, type: Odometry, topic: /localization/fast_lio_odom_bridge/odometry, keep: 1,
+     shape: axes, axes_length: 0.5, axes_radius: 0.05}
+  - {name: Goal, type: SetGoal, topic: /goal_pose, color: [0, 255, 0], arrow_length: 1.0}

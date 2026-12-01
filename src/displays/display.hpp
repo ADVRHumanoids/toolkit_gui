@@ -82,6 +82,8 @@ class Display
     // An ImGui overlay (Plot: a chart in the Plots window), drawn in the UI pass. Render thread.
     virtual bool hasOverlay() const { return false; }
     virtual void overlay(const Context& ctx) { (void)ctx; }
+    // The left mouse button is the display's (a tool), not the view's. Render thread.
+    virtual bool capturesMouse() const { return false; }
 
   protected:
     // Takes received data, uploads and draws it.
@@ -128,6 +130,8 @@ std::unique_ptr<Display> makeGridMap(const YAML::Node& cfg);
 std::unique_ptr<Display> makeMarkers(const YAML::Node& cfg, bool array);
 std::unique_ptr<Display> makeRobotModel(const YAML::Node& cfg);
 std::unique_ptr<Display> makePlot(const YAML::Node& cfg);
+std::unique_ptr<Display> makeMap(const YAML::Node& cfg);
+std::unique_ptr<Display> makeSetGoal(const YAML::Node& cfg);
 // The Plots window's shared controls: pause (space), time window.
 void plotControls();
 

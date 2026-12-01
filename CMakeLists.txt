@@ -77,6 +77,8 @@ find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(map_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(grid_map_msgs REQUIRED)
 find_package(tf2 REQUIRED)
@@ -102,6 +104,8 @@ add_executable(
     src/displays/markers.cpp
     src/displays/robot_model.cpp
     src/displays/plot.cpp
+    src/displays/map.cpp
+    src/displays/set_goal.cpp
     src/field.cpp
     third_party/implot/implot.cpp
     third_party/implot/implot_items.cpp
@@ -128,6 +132,8 @@ ament_target_dependencies(
     std_msgs
     sensor_msgs
     nav_msgs
+    geometry_msgs
+    map_msgs
     visualization_msgs
     grid_map_msgs
     tf2

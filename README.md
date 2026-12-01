@@ -5,9 +5,9 @@ with covariance ellipsoids, elevation maps, markers, TF and the robot model in 3
 plots of any topic's numeric fields. Presets (YAML) list the displays, as an `.rviz` file does.
 Built only when imgui, with its GLFW and OpenGL3 backends, is installed (`libimgui-dev`).
 
-Used as a git submodule by `lio_mapping` and `factor_graph_state_estimation`, which keep their
-presets in `share/<package>/config/viz/`; in the Kyon workspace its own forest recipe builds it
-once.
+`lio_mapping` and `factor_graph_se` depend on it and keep their presets in
+`share/<package>/config/viz/`. Its own presets (`config/`): `default` (grid and TF) and `navigation`
+(Nav2: costmaps, plans, elevation map, lidar, odometry, the 2D Goal Pose tool).
 
 ```bash
 ros2 launch toolkit_gui viz.launch.py preset:=<preset.yaml>
@@ -15,7 +15,7 @@ ros2 launch toolkit_gui viz.launch.py preset:=<preset.yaml>
 
 Mouse: left orbits, middle (or shift + left) pans, right and wheel zoom; F resets the view, H hides
 the displays panel, P the plots, space pauses the plots. Over the plots the wheel scrolls them;
-Ctrl + wheel zooms one (paused: the time axis too).
+Ctrl + wheel zooms one (paused: the time axis too). G arms the 2D Goal Pose tool (`SetGoal`).
 
 ## Parameters
 
@@ -41,7 +41,7 @@ Ctrl + wheel zooms one (paused: the time axis too).
 ## Displays (preset `type`)
 
 `Grid`, `TF`, `RobotModel` (URDF on a topic, meshes via `package://`), `PointCloud2`, `Path`,
-`Odometry`, `GridMap`, `Marker`, `MarkerArray`, `Plot`. Every display takes `name`, `enabled` and,
+`Odometry`, `GridMap`, `Map`, `Marker`, `MarkerArray`, `Plot`, and the `SetGoal` tool. Every display takes `name`, `enabled` and,
 when it subscribes, `topic` and `qos` (`reliability`, `durability`, `depth`). Colours are
 `[r, g, b]` in 0-255.
 
@@ -57,6 +57,20 @@ RViz's (`keep`, `shape: arrow | axes`, sizes, `position_tolerance`, `angle_toler
 
 A twist-only message (pose `covariance[0] < 0`, ROS's unknown, e.g. a leg or wheel odometry) is
 drawn at its `child_frame_id`'s TF pose.
+
+### Map
+
+RViz's: a `nav_msgs/OccupancyGrid` (default QoS transient_local) at its origin, patched by the
+`map_msgs/OccupancyGridUpdate` of `update_topic` (Nav2 costmaps publish both). `color_scheme`:
+`map` (default), `costmap` (free cells hidden), `raw`; `alpha` (default 0.7); `z_offset` (m) lifts
+it over another map; `border: true` outlines its extent in `border_color` (default grey).
+
+### SetGoal
+
+RViz's 2D Goal Pose: G (or its button) arms it, press on the ground (z = 0 of the fixed frame) for
+the position, drag for the heading; the release publishes a `geometry_msgs/PoseStamped` in the
+fixed frame on `topic` (Nav2: `/goal_pose`). Esc disarms. The last goal stays drawn. Keys: `color`,
+`arrow_length` (m).
 
 ### Plot
 

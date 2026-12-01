@@ -65,6 +65,25 @@ class GpuBuffer
     GLsizei count_ = 0, index_count_ = 0;
 };
 
+// An RGBA image on the GPU, nearest-neighbour sampled. Render thread only, like GpuBuffer.
+class GpuTexture
+{
+  public:
+    GpuTexture() = default;
+    ~GpuTexture();
+    GpuTexture(const GpuTexture&) = delete;
+    GpuTexture& operator=(const GpuTexture&) = delete;
+
+    // rgba: width * height texels, row by row from texel (0, 0).
+    void upload(int width, int height, const std::vector<std::uint8_t>& rgba);
+    bool empty() const { return width_ == 0; }
+    GLuint id() const { return tex_; }
+
+  private:
+    GLuint tex_ = 0;
+    int width_ = 0, height_ = 0;
+};
+
 // RViz Orbit view: the eye on a sphere around the focal point, z up.
 struct Camera
 {
@@ -111,6 +130,9 @@ class Scene
                  float size_px,
                  float alpha = 1.0f);
     void mesh(const GpuBuffer<MeshVertex>& buffer, const Mat4& model, const Rgba& tint);
+    // The texture on the unit square [0, 1]² of the model's xy plane, texel (0, 0) at the origin.
+    // Texels with alpha 0 are not drawn.
+    void image(const GpuTexture& texture, const Mat4& model, float alpha);
 
     // Primitives with RViz's conventions: arrow along x from the pose's origin.
     void arrow(const Iso& pose,
@@ -131,11 +153,15 @@ class Scene
     void flushLabels(ImDrawList* list);
     // Window position (ImGui display coordinates) of a fixed-frame point; none behind the camera.
     std::optional<Eigen::Vector2f> project(const Vec3& position) const;
+    // Fixed-frame point of the plane z = height under a window position (ImGui display
+    // coordinates); none if the ray misses it.
+    std::optional<Vec3> unprojectToPlane(const Eigen::Vector2f& window, float height) const;
 
     float maxLineWidth() const { return max_line_width_; }
 
   private:
-    GLuint cloud_prog_ = 0, color_prog_ = 0, mesh_prog_ = 0;
+    GLuint cloud_prog_ = 0, color_prog_ = 0, mesh_prog_ = 0, image_prog_ = 0;
+    GLuint quad_vao_ = 0, quad_vbo_ = 0;
     GpuBuffer<MeshVertex> unit_cylinder_, unit_cone_, unit_sphere_, unit_cube_;
     Mat4 view_ = Mat4::Identity(), proj_ = Mat4::Identity();
     int x_ = 0, width_ = 1, height_ = 1;

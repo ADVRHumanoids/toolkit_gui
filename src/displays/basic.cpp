@@ -679,6 +679,12 @@ std::unique_ptr<Display> makeDisplay(const YAML::Node& cfg)
     if (type == "Plot") {
         return makePlot(cfg);
     }
+    if (type == "Map") {
+        return makeMap(cfg);
+    }
+    if (type == "SetGoal") {
+        return makeSetGoal(cfg);
+    }
     throw std::invalid_argument("Display '" + get<std::string>(cfg, "name", "") +
                                 "': unknown type '" + type + "'");
 }
