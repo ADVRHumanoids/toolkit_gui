@@ -230,6 +230,37 @@ int main(int argc, char** argv)
         const bool has_plots = std::any_of(displays.begin(), displays.end(), [](const auto& d) { return d->hasOverlay(); });
         float plots_width = 560.0f; // display pixels, of the previous frame
         bool show_plots = has_plots; // P toggles
+        // Fullscreen (F11 or the button; Esc leaves): the 3D view only, on the window's monitor.
+        bool fullscreen = false;
+        int windowed[4] = { 0, 0, 0, 0 }; // x, y, width, height to restore
+        auto fullscreen_at = started;
+        const auto setFullscreen = [&](bool on) {
+            if (on == fullscreen) {
+                return;
+            }
+            fullscreen = on;
+            if (!on) {
+                glfwSetWindowMonitor(window, nullptr, windowed[0], windowed[1], windowed[2], windowed[3], GLFW_DONT_CARE);
+                return;
+            }
+            glfwGetWindowPos(window, &windowed[0], &windowed[1]);
+            glfwGetWindowSize(window, &windowed[2], &windowed[3]);
+            GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+            int count = 0;
+            GLFWmonitor** monitors = glfwGetMonitors(&count);
+            const int cx = windowed[0] + windowed[2] / 2, cy = windowed[1] + windowed[3] / 2;
+            for (int k = 0; k < count; ++k) {
+                int mx = 0, my = 0;
+                glfwGetMonitorPos(monitors[k], &mx, &my);
+                const GLFWvidmode* mode = glfwGetVideoMode(monitors[k]);
+                if (cx >= mx && cx < mx + mode->width && cy >= my && cy < my + mode->height) {
+                    monitor = monitors[k];
+                }
+            }
+            const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+            glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+            fullscreen_at = std::chrono::steady_clock::now();
+        };
         auto frames_at = started - std::chrono::seconds(10);
         Recorder recorder;
         const bool can_record = Recorder::available();
@@ -291,14 +322,21 @@ int main(int argc, char** argv)
             if (has_plots && !io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_P)) {
                 show_plots = !show_plots;
             }
+            if (!io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_F11)) {
+                setFullscreen(!fullscreen);
+            }
+            // An armed tool takes Esc first (SetGoal cancels).
+            if (fullscreen && !tool && !io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+                setFullscreen(false);
+            }
 
             Camera view = camera;
             view.focal += target;
             int width = 0, height = 0;
             glfwGetFramebufferSize(window, &width, &height);
             // The 3D view lies between the panel and the plots.
-            const float panel = show_panel ? panel_width : 0.0f;
-            const float plots = show_plots ? plots_width : 0.0f;
+            const float panel = show_panel && !fullscreen ? panel_width : 0.0f;
+            const float plots = show_plots && !fullscreen ? plots_width : 0.0f;
             const int view_x = std::min(width - 1, static_cast<int>(panel * io.DisplayFramebufferScale.x));
             const int view_w =
               std::max(1, width - view_x - static_cast<int>(plots * io.DisplayFramebufferScale.x));
@@ -321,7 +359,13 @@ int main(int argc, char** argv)
                 frames = tf.frames();
                 frames_at = std::chrono::steady_clock::now();
             }
-            if (show_panel) {
+            if (fullscreen && std::chrono::steady_clock::now() - fullscreen_at < std::chrono::seconds(3)) {
+                const char* hint = "Esc leaves fullscreen";
+                const ImVec2 size = ImGui::CalcTextSize(hint);
+                ImGui::GetForegroundDrawList()->AddText(ImVec2((io.DisplaySize.x - size.x) / 2, 20),
+                                                        IM_COL32(255, 255, 255, 220), hint);
+            }
+            if (show_panel && !fullscreen) {
                 // Anchored to the left edge at full height; only the width can be dragged.
                 ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
                 ImGui::SetNextWindowSize(ImVec2(420, io.DisplaySize.y), ImGuiCond_FirstUseEver);
@@ -342,6 +386,11 @@ int main(int argc, char** argv)
                     colorEdit("background", background);
                     ImGui::TextDisabled(has_plots ? "H hides this panel, P the plots (Ctrl + wheel zooms one)"
                                                   : "H hides this panel");
+                    if (ImGui::Button("fullscreen (F11)")) {
+                        setFullscreen(true);
+                    }
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("the view only; Esc leaves");
                     if (ImGui::Button("reset view (F)")) {
                         camera = preset.camera;
                         follow = preset.view_target;
@@ -418,7 +467,7 @@ int main(int argc, char** argv)
                 ImGui::End();
             }
 
-            if (show_plots) {
+            if (show_plots && !fullscreen) {
                 // Anchored to the right edge at full height; only the width can be dragged.
                 ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x, 0), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
                 ImGui::SetNextWindowSize(ImVec2(560, io.DisplaySize.y), ImGuiCond_FirstUseEver);

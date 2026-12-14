@@ -111,7 +111,8 @@ struct CloudStyle
     Rgba flat;
     float min = 0.0f, max = 1.0f;
     float size = 2.0f;       // pixels, or metres with world_size
-    bool world_size = false; // Flat Squares and Boxes
+    bool world_size = false; // Flat Squares, Boxes and Spheres
+    bool sphere = false;     // round, shaded sprites
     float alpha = 1.0f;
 };
 

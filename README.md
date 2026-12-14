@@ -6,8 +6,9 @@ plots of any topic's numeric fields. Presets (YAML) list the displays, as an `.r
 Built only when imgui, with its GLFW and OpenGL3 backends, is installed (`libimgui-dev`).
 
 `lio_mapping` and `factor_graph_se` depend on it and keep their presets in
-`share/<package>/config/viz/`. Its own presets (`config/`): `default` (grid and TF) and `navigation`
-(Nav2: costmaps, plans, elevation map, lidar, odometry, the 2D Goal Pose tool).
+`share/<package>/config/viz/`. Its own presets (`config/`): `default` (grid and TF), `navigation`
+(Nav2: costmaps, plans, elevation map, lidar, odometry, the 2D Goal Pose tool) and
+`elevation_mapping` (robot model, the elevation map's `inpaint` layer, the registered cloud).
 
 ```bash
 ros2 launch toolkit_gui viz.launch.py preset:=<preset.yaml>
@@ -16,6 +17,8 @@ ros2 launch toolkit_gui viz.launch.py preset:=<preset.yaml>
 Mouse: left orbits, middle (or shift + left) pans, right and wheel zoom; F resets the view, H hides
 the displays panel, P the plots, space pauses the plots. Over the plots the wheel scrolls them;
 Ctrl + wheel zooms one (paused: the time axis too). G arms the 2D Goal Pose tool (`SetGoal`).
+F11 (or "fullscreen" in the panel) shows the 3D view alone, fullscreen; Esc leaves (with the goal
+tool armed, Esc first disarms it).
 
 "+ add display", at the bottom of the displays panel, adds one as RViz's Add does: by topic
 (double click one of the graph's topics a display can show; its QoS follows the publishers) or by
@@ -48,7 +51,8 @@ menu) removes it. Added and removed displays last until the viewer exits: preset
 `Grid`, `TF`, `RobotModel` (URDF on a topic, meshes via `package://`), `PointCloud2`, `Path`,
 `Odometry`, `GridMap`, `Map`, `Marker`, `MarkerArray`, `Plot`, and the `SetGoal` tool. Every display takes `name`, `enabled` and,
 when it subscribes, `topic` and `qos` (`reliability`, `durability`, `depth`). Colours are
-`[r, g, b]` in 0-255.
+`[r, g, b]` in 0-255. `PointCloud2`'s `style`: `points` (`pixels`), `flat_squares`, `boxes` or
+`spheres` (`size` in metres).
 
 ### Odometry
 

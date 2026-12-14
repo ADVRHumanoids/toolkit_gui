@@ -1,4 +1,4 @@
-// RViz PointCloud2: Points / Flat Squares / Boxes, FlatColor / AxisColor (z) / Intensity, decay.
+// RViz PointCloud2: Points / Flat Squares / Boxes / Spheres, FlatColor / AxisColor (z) / Intensity, decay.
 #include "displays/display.hpp"
 
 #include <imgui.h>
@@ -66,7 +66,7 @@ class PointCloudDisplay : public Display
       , max_(get<float>(cfg, "max", 255.0f))
     {
         const auto style = get<std::string>(cfg, "style", "flat_squares");
-        style_ = style == "points" ? 0 : style == "boxes" ? 2 : 1;
+        style_ = style == "points" ? 0 : style == "boxes" ? 2 : style == "spheres" ? 3 : 1;
         const auto color = get<std::string>(cfg, "color_transformer", "flat");
         style_cfg_.color = color == "axis"        ? CloudColor::Axis
                            : color == "intensity" ? CloudColor::Intensity
@@ -140,6 +140,7 @@ class PointCloudDisplay : public Display
             style.min = min_, style.max = max_;
         }
         style.world_size = style_ != 0;
+        style.sphere = style_ == 3;
         style.size = style.world_size ? size_m_ : size_px_;
         for (const auto& item : items_) {
             if (item.placement.placed_in == ctx.fixed_frame) {
@@ -167,7 +168,7 @@ class PointCloudDisplay : public Display
 
     void settings() override
     {
-        ImGui::Combo("style", &style_, "Points\0Flat Squares\0Boxes (squares)\0");
+        ImGui::Combo("style", &style_, "Points\0Flat Squares\0Boxes (squares)\0Spheres\0");
         if (style_ == 0) {
             ImGui::SliderFloat("size (px)", &size_px_, 1.0f, 20.0f);
         } else {

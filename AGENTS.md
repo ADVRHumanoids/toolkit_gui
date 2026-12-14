@@ -27,7 +27,7 @@ and `factor_graph_se` depend on it and keep their robots' presets. User docs:
 - GL objects are created, used and destroyed on the render thread only; subscription callbacks
   hand data over under the display's mutex.
 - Robot-specific presets MUST live in the robot's package (`config/viz/`), not here; presets
-  here (`default`, `navigation`) MUST NOT name a robot.
+  here (`default`, `navigation`, `elevation_mapping`) MUST NOT name a robot.
 - Covariances follow ROS: pose position in the header frame, twist in the child frame; a negative
   `covariance[0]` means unknown.
 - The build MUST stay free of warnings (ImPlot's sources are compiled with `-w`).

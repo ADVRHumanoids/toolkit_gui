@@ -70,6 +70,23 @@ out vec4 o_color;
 void main() { o_color = v_color; }
 )";
 
+// Spheres: the sprite's disc, lit as a sphere facing the camera.
+const char* kCloudFs = R"(#version 330 core
+in vec4 v_color;
+uniform int u_sphere;
+out vec4 o_color;
+void main() {
+    if (u_sphere == 0) {
+        o_color = v_color;
+        return;
+    }
+    vec2 p = gl_PointCoord * 2.0 - 1.0;
+    float r2 = dot(p, p);
+    if (r2 > 1.0) discard;
+    o_color = vec4(v_color.rgb * (0.35 + 0.65 * sqrt(1.0 - r2)), v_color.a);
+}
+)";
+
 const char* kMeshVs = R"(#version 330 core
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
@@ -440,7 +457,7 @@ Mat4 Camera::projection(float aspect) const
 
 bool Scene::init(std::string& error)
 {
-    cloud_prog_ = program(kCloudVs, kColorFs, error);
+    cloud_prog_ = program(kCloudVs, kCloudFs, error);
     color_prog_ = program(kColorVs, kColorFs, error);
     mesh_prog_ = program(kMeshVs, kMeshFs, error);
     image_prog_ = program(kImageVs, kImageFs, error);
@@ -510,6 +527,7 @@ void Scene::cloud(const GpuBuffer<CloudVertex>& buffer, const Mat4& model, const
     glUniform2f(glGetUniformLocation(cloud_prog_, "u_range"), style.min, style.max);
     glUniform1f(glGetUniformLocation(cloud_prog_, "u_size"), style.size);
     glUniform1i(glGetUniformLocation(cloud_prog_, "u_world"), style.world_size ? 1 : 0);
+    glUniform1i(glGetUniformLocation(cloud_prog_, "u_sphere"), style.sphere ? 1 : 0);
     glUniform1f(glGetUniformLocation(cloud_prog_, "u_scale"), point_scale_);
     glUniform1f(glGetUniformLocation(cloud_prog_, "u_alpha"), style.alpha);
     buffer.draw(GL_POINTS);
