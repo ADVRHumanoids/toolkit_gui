@@ -30,6 +30,8 @@ constexpr DisplayType kTypes[] = {
     { "Marker", "visualization_msgs/msg/Marker", "" },
     { "MarkerArray", "visualization_msgs/msg/MarkerArray", "" },
     { "SetGoal", "geometry_msgs/msg/PoseStamped", "/goal_pose" },
+    { "Image", "sensor_msgs/msg/Image", "" },
+    { "CompressedImage", "sensor_msgs/msg/CompressedImage", "" },
 };
 
 const DisplayType* typeOfMsg(const std::string& msg, const std::string& topic)

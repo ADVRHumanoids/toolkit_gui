@@ -49,7 +49,7 @@ menu) removes it. Added and removed displays last until the viewer exits: preset
 ## Displays (preset `type`)
 
 `Grid`, `TF`, `RobotModel` (URDF on a topic, meshes via `package://`), `PointCloud2`, `Path`,
-`Odometry`, `GridMap`, `Map`, `Marker`, `MarkerArray`, `Plot`, and the `SetGoal` tool. Every display takes `name`, `enabled` and,
+`Odometry`, `GridMap`, `Map`, `Marker`, `MarkerArray`, `Image`, `CompressedImage`, `Plot`, and the `SetGoal` tool. Every display takes `name`, `enabled` and,
 when it subscribes, `topic` and `qos` (`reliability`, `durability`, `depth`). Colours are
 `[r, g, b]` in 0-255. `PointCloud2`'s `style`: `points` (`pixels`), `flat_squares`, `boxes` or
 `spheres` (`size` in metres).
@@ -80,6 +80,34 @@ RViz's 2D Goal Pose: G (or its button) arms it, press on the ground (z = 0 of th
 the position, drag for the heading; the release publishes a `geometry_msgs/PoseStamped` in the
 fixed frame on `topic` (Nav2: `/goal_pose`). Esc disarms. The last goal stays drawn. Keys: `color`,
 `arrow_length` (m).
+
+### Image, CompressedImage
+
+A `sensor_msgs/Image` or `sensor_msgs/CompressedImage` in its own pane, which keeps the image's
+aspect ratio. Image encodings: `rgb8`, `rgba8`, `bgr8` (`8UC3`), `bgra8` (`8UC4`), `mono8`
+(`8UC1`), `mono16` (`16UC1`, depth in mm) and `32FC1` (depth in m). CompressedImage: JPEG and PNG
+(image_transport's `compressed`, 16-bit PNG included) and `compressedDepth` (PNG; not RVL).
+One-channel 16-bit and float values are grey from `min` (black) to `max` (white), the image's own
+range with `autoscale` (default true). The default QoS is best effort, which also takes reliable
+publishers.
+
+A pane floats over the 3D view, or is tiled around it as in a tiling window manager. Drag a pane
+(by its title bar): a blue preview shows where a drop tiles it.
+- Near a corner of the view: in that corner, over the view (corners stack away from the corner).
+- Near a side of the view (its outer fifth), or in a side's unused (grey) area: last on that side.
+- Over a tiled pane: before or after it (the half under the mouse).
+- In the middle of the view: it floats.
+
+Dragging a tiled pane floats it again. The right-click menu, the `tile` setting and
+`tile: left | right | top | bottom | top-left | top-right | bottom-left | bottom-right` in presets do
+the same. Left and right columns take the full height, top and bottom bands go between them, and the
+3D view takes what is left. A pane tiled on a side fills it: the side's filling panes share the
+length the others leave. Resize a tiled pane as any window: across its side it sets the side's
+thickness (a column is as wide as its widest pane, a band as tall as its tallest); along its side
+it keeps that length from then on (tile it again to fill). What the panes leave is grey. Panes too
+long together for their side shrink to fit. Floating panes stay above
+tiled ones.
+`width`: the pane's first width in pixels (400).
 
 ### Plot
 

@@ -695,6 +695,9 @@ std::unique_ptr<Display> makeDisplay(const YAML::Node& cfg)
     if (type == "SetGoal") {
         return makeSetGoal(cfg);
     }
+    if (type == "Image" || type == "CompressedImage") {
+        return makeImage(cfg, type == "CompressedImage");
+    }
     throw std::invalid_argument("Display '" + get<std::string>(cfg, "name", "") +
                                 "': unknown type '" + type + "'");
 }

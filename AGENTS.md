@@ -16,9 +16,12 @@ and `factor_graph_se` depend on it and keep their robots' presets. User docs:
 | Covariance ellipsoids | `src/displays/covariance.hpp` |
 | Plot display, shared timeline | `src/displays/plot.cpp` |
 | Fields of any message by path (introspection) | `src/field.cpp` |
-| Clouds, grid maps, occupancy maps, markers, robot model | `src/displays/*.cpp` |
+| Clouds, grid maps, occupancy maps, markers, robot model, images | `src/displays/*.cpp` |
 | 2D Goal Pose tool (a display that takes the left mouse button) | `src/displays/set_goal.cpp` |
+| Image and CompressedImage panes | `src/displays/image.cpp` |
+| Panes tiled around the 3D view (columns, bands, corners, drop targets); the view's rectangle | `src/tiling.cpp` |
 | ImPlot (vendored, do not edit) | `third_party/implot` |
+| stb_image, JPEG/PNG of CompressedImage (vendored, do not edit) | `third_party/stb` |
 
 ## Conventions
 
@@ -30,4 +33,5 @@ and `factor_graph_se` depend on it and keep their robots' presets. User docs:
   here (`default`, `navigation`, `elevation_mapping`) MUST NOT name a robot.
 - Covariances follow ROS: pose position in the header frame, twist in the child frame; a negative
   `covariance[0]` means unknown.
-- The build MUST stay free of warnings (ImPlot's sources are compiled with `-w`).
+- The build MUST stay free of warnings (ImPlot's and stb_image's sources are compiled
+  with `-w`).

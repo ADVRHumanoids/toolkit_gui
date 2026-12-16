@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "scene.hpp"
 #include "tf_cache.hpp"
+#include "tiling.hpp"
 #include "time_jump.hpp"
 
 #include <rclcpp/rclcpp.hpp>
@@ -23,6 +24,7 @@ struct Context
     std::string fixed_frame;
     // Left click (without drag) in the 3D view this frame, in ImGui display coordinates.
     std::optional<Eigen::Vector2f> click;
+    Tiling* tiling = nullptr; // panes tiled around the 3D view
 };
 
 // Data in a message frame, placed in the fixed frame: at its stamp, or with the latest TF once it
@@ -139,6 +141,7 @@ std::unique_ptr<Display> makeRobotModel(const YAML::Node& cfg);
 std::unique_ptr<Display> makePlot(const YAML::Node& cfg);
 std::unique_ptr<Display> makeMap(const YAML::Node& cfg);
 std::unique_ptr<Display> makeSetGoal(const YAML::Node& cfg);
+std::unique_ptr<Display> makeImage(const YAML::Node& cfg, bool compressed);
 // The Plots window's shared controls: pause (space), time window.
 void plotControls();
 

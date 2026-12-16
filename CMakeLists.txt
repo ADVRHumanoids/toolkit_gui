@@ -107,7 +107,10 @@ add_executable(
     src/displays/plot.cpp
     src/displays/map.cpp
     src/displays/set_goal.cpp
+    src/displays/image.cpp
+    third_party/stb/stb_image.cpp
     src/field.cpp
+    src/tiling.cpp
     third_party/implot/implot.cpp
     third_party/implot/implot_items.cpp
 )
@@ -115,6 +118,10 @@ target_include_directories(toolkit_gui PRIVATE src)
 # ImPlot v0.16 (MIT, third_party/implot/LICENSE): for imgui 1.90.
 target_include_directories(toolkit_gui SYSTEM PRIVATE third_party/implot)
 set_source_files_properties(third_party/implot/implot.cpp third_party/implot/implot_items.cpp PROPERTIES COMPILE_OPTIONS "-w")
+# stb_image v2.34 (public domain or MIT, third_party/stb/LICENSE; nothings/stb 2186693): JPEG and PNG
+# of CompressedImage.
+target_include_directories(toolkit_gui SYSTEM PRIVATE third_party/stb)
+set_source_files_properties(third_party/stb/stb_image.cpp PROPERTIES COMPILE_OPTIONS "-w")
 target_include_directories(toolkit_gui SYSTEM PRIVATE ${IMGUI_BACKENDS_DIR})
 target_link_libraries(
     toolkit_gui

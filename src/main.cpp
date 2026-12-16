@@ -262,6 +262,7 @@ int main(int argc, char** argv)
             fullscreen_at = std::chrono::steady_clock::now();
         };
         auto frames_at = started - std::chrono::seconds(10);
+        Tiling tiling; // panes tiled around the 3D view
         Recorder recorder;
         const bool can_record = Recorder::available();
 
@@ -301,7 +302,8 @@ int main(int argc, char** argv)
                 const bool pan = ImGui::IsMouseDown(ImGuiMouseButton_Middle) ||
                                  (ImGui::IsMouseDown(ImGuiMouseButton_Left) && io.KeyShift);
                 if (pan) {
-                    const float s = camera.distance * 2.0f * std::tan(camera.fov_y / 2.0f) / io.DisplaySize.y;
+                    const float s = camera.distance * 2.0f * std::tan(camera.fov_y / 2.0f) /
+                                    std::max(tiling.view().y1 - tiling.view().y0, 1.0f);
                     const Mat4 v = camera.view(yaw_offset);
                     const Vec3 right = v.block<1, 3>(0, 0).transpose(), up = v.block<1, 3>(1, 0).transpose();
                     camera.focal += (-d.x * right + d.y * up) * s;
@@ -334,13 +336,24 @@ int main(int argc, char** argv)
             view.focal += target;
             int width = 0, height = 0;
             glfwGetFramebufferSize(window, &width, &height);
-            // The 3D view lies between the panel and the plots.
+            // The panes are tiled between the panel and the plots.
             const float panel = show_panel && !fullscreen ? panel_width : 0.0f;
             const float plots = show_plots && !fullscreen ? plots_width : 0.0f;
-            const int view_x = std::min(width - 1, static_cast<int>(panel * io.DisplayFramebufferScale.x));
-            const int view_w =
-              std::max(1, width - view_x - static_cast<int>(plots * io.DisplayFramebufferScale.x));
-            scene.begin(view_x, view_w, height, view, yaw_offset, background);
+            // Tiled panes take their sides of the rest; the 3D view is what they leave.
+            tiling.begin({ panel, 0.0f, io.DisplaySize.x - plots, io.DisplaySize.y });
+            ctx.tiling = &tiling;
+            for (const Side side : { Side::Left, Side::Right, Side::Top, Side::Bottom }) {
+                // Grey where the panes leave the columns and bands unused.
+                const Tiling::Rect& a = tiling.area(side);
+                ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(a.x0, a.y0), ImVec2(a.x1, a.y1),
+                                                              IM_COL32(70, 70, 74, 255));
+            }
+            const Tiling::Rect& v = tiling.view();
+            const ImVec2 fb = io.DisplayFramebufferScale;
+            const int view_x = std::clamp(static_cast<int>(v.x0 * fb.x), 0, width - 1);
+            const int view_y = std::clamp(static_cast<int>(v.y0 * fb.y), 0, height - 1);
+            scene.begin(view_x, view_y, std::max(1, static_cast<int>(v.x1 * fb.x) - view_x),
+                        std::max(1, static_cast<int>(v.y1 * fb.y) - view_y), height, view, yaw_offset, background);
             for (auto& d : displays) {
                 if (d->enabled()) {
                     d->render(scene, ctx);
