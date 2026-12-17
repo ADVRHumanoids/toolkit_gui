@@ -108,6 +108,7 @@ add_executable(
     src/displays/map.cpp
     src/displays/set_goal.cpp
     src/displays/image.cpp
+    src/displays/augmented_reality.cpp
     third_party/stb/stb_image.cpp
     src/field.cpp
     src/tiling.cpp

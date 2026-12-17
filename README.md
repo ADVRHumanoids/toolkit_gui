@@ -49,7 +49,7 @@ menu) removes it. Added and removed displays last until the viewer exits: preset
 ## Displays (preset `type`)
 
 `Grid`, `TF`, `RobotModel` (URDF on a topic, meshes via `package://`), `PointCloud2`, `Path`,
-`Odometry`, `GridMap`, `Map`, `Marker`, `MarkerArray`, `Image`, `CompressedImage`, `Plot`, and the `SetGoal` tool. Every display takes `name`, `enabled` and,
+`Odometry`, `GridMap`, `Map`, `Marker`, `MarkerArray`, `Image`, `CompressedImage`, `AugmentedReality`, `Plot`, and the `SetGoal` tool. Every display takes `name`, `enabled` and,
 when it subscribes, `topic` and `qos` (`reliability`, `durability`, `depth`). Colours are
 `[r, g, b]` in 0-255. `PointCloud2`'s `style`: `points` (`pixels`), `flat_squares`, `boxes` or
 `spheres` (`size` in metres).
@@ -108,6 +108,33 @@ it keeps that length from then on (tile it again to fill). What the panes leave 
 long together for their side shrink to fit. Floating panes stay above
 tiled ones.
 `width`: the pane's first width in pixels (400).
+
+### AugmentedReality
+
+Point clouds projected onto a camera image, in an image pane (tiled or floating, as Image). The
+image is a `sensor_msgs/Image`, or a `CompressedImage` when the topic ends in `/compressed` (or
+`compressed: true`). Intrinsics and distortion (`plumb_bob`, `rational_polynomial`,
+`equidistant`) come from `camera_info` (default: `<image namespace>/camera_info`), scaled to the
+decoded image. `rectified: true` uses CameraInfo's P without distortion (an `image_rect` topic).
+Each cloud of `clouds` (a list of PointCloud2 topics, editable in the panel) goes through TF in
+the fixed frame: the camera at the image's stamp, the cloud at its own; the latest TF when one at
+the stamp is missing.
+
+| Key | Default | |
+|---|---|---|
+| `style` | `points` | `points`, or `lines`: each scan line joined, broken at jumps in depth. Lines come from the cloud's `ring` field, else its rows (organized clouds) |
+| `color` | `depth` | `depth` (turbo), `intensity` (inferno, the `channel` field, default `intensity`), `height` (viridis, z in the fixed frame) or `flat` (`flat_color`) |
+| `color_autoscale`, `color_min`, `color_max` | `true`, 0, 10 | colour range: the visible points' own, or fixed |
+| `size` | 3 | dot size or line width, in screen pixels |
+| `size_by_distance` | `false` | dots at `size` at 3 m, bigger nearer |
+| `alpha` | 1 | |
+| `show_occluded` | `false` | draw points the camera cannot see, dimmed |
+| `occlusion_window` | 7 | pixels: a point is occluded if points nearer by over 5 % lie both above and below it within this window. Larger hides more behind sparse scan lines, and bleeds at silhouettes |
+| `calibration` | `false` | calibration check: the image's edges, with the clouds' depth edges in magenta. With the right extrinsics they coincide |
+| `wipe` | `false` | plain image left of a split, overlay right; drag over the image to move it |
+
+The overlay is drawn on the CPU at the pane's size, again on each image, cloud, CameraInfo, setting
+or pane size change.
 
 ### Plot
 

@@ -142,6 +142,10 @@ std::unique_ptr<Display> makePlot(const YAML::Node& cfg);
 std::unique_ptr<Display> makeMap(const YAML::Node& cfg);
 std::unique_ptr<Display> makeSetGoal(const YAML::Node& cfg);
 std::unique_ptr<Display> makeImage(const YAML::Node& cfg, bool compressed);
+// Image or CompressedImage (topic .../compressed, or compressed: true) with clouds projected on it.
+std::unique_ptr<Display> makeAugmentedReality(const YAML::Node& cfg);
+// A PointCloud2 field at p, of a PointField datatype, as float.
+float readField(const std::uint8_t* p, std::uint8_t datatype);
 // The Plots window's shared controls: pause (space), time window.
 void plotControls();
 

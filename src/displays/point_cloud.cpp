@@ -11,8 +11,6 @@
 
 namespace toolkit_gui {
 
-namespace {
-
 float readField(const std::uint8_t* p, std::uint8_t datatype)
 {
     using sensor_msgs::msg::PointField;
@@ -51,6 +49,8 @@ float readField(const std::uint8_t* p, std::uint8_t datatype)
         }
     }
 }
+
+namespace {
 
 class PointCloudDisplay : public Display
 {

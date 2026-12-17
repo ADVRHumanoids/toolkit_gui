@@ -18,7 +18,8 @@ and `factor_graph_se` depend on it and keep their robots' presets. User docs:
 | Fields of any message by path (introspection) | `src/field.cpp` |
 | Clouds, grid maps, occupancy maps, markers, robot model, images | `src/displays/*.cpp` |
 | 2D Goal Pose tool (a display that takes the left mouse button) | `src/displays/set_goal.cpp` |
-| Image and CompressedImage panes | `src/displays/image.cpp` |
+| Image and CompressedImage panes (`ImageDisplay` in `image.hpp`: decode, pane, hooks to draw over) | `src/displays/image.cpp` |
+| Clouds projected onto an image (AugmentedReality, an `ImageDisplay`) | `src/displays/augmented_reality.cpp` |
 | Panes tiled around the 3D view (columns, bands, corners, drop targets); the view's rectangle | `src/tiling.cpp` |
 | ImPlot (vendored, do not edit) | `third_party/implot` |
 | stb_image, JPEG/PNG of CompressedImage (vendored, do not edit) | `third_party/stb` |
