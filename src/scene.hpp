@@ -102,7 +102,8 @@ enum class CloudColor
 {
     Flat = 0,
     Axis = 1,
-    Intensity = 2
+    Intensity = 2,
+    Rgb = 3 // the scalar is r * 65536 + g * 256 + b (0-255 each)
 };
 
 struct CloudStyle

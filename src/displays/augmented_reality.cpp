@@ -8,6 +8,8 @@
 // both above and below it.
 // Calibration check: the image's edges with the clouds' depth edges (the near side of a jump in
 // depth) in magenta; with the right extrinsics they lie on each other.
+// Coloured cloud: the clouds in the 3D view, each point with the image's colour where the camera
+// sees it, grey elsewhere.
 #include "displays/image.hpp"
 
 #include <sensor_msgs/msg/camera_info.hpp>
@@ -169,6 +171,9 @@ class AugmentedRealityDisplay : public ImageDisplay
       , calibration_(get<bool>(cfg, "calibration", false))
       , wipe_(get<bool>(cfg, "wipe", false))
       , rectified_(get<bool>(cfg, "rectified", false))
+      , colored_cloud_(get<bool>(cfg, "colored_cloud", false))
+      , unseen_(get<bool>(cfg, "colored_cloud_unseen", true))
+      , cloud_size_(get<float>(cfg, "colored_cloud_size", 3.0f))
     {
         const auto color = get<std::string>(cfg, "color", "depth");
         const auto style = get<std::string>(cfg, "style", "points");
@@ -219,6 +224,9 @@ class AugmentedRealityDisplay : public ImageDisplay
             c.sub.reset();
             c.in.reset();
             c.cloud.reset();
+            c.colored.clear();
+            c.buffer.reset();
+            c.placed_in.clear();
         }
         info_in_.reset();
         info_.reset();
@@ -291,6 +299,11 @@ class AugmentedRealityDisplay : public ImageDisplay
         changed |= ImGui::SliderInt("occlusion window (px)", &window_, 1, 31);
         changed |= ImGui::Checkbox("rectified image (CameraInfo P, no distortion)", &rectified_);
         ImGui::Checkbox("wipe (drag over the image)", &wipe_);
+        changed |= ImGui::Checkbox("coloured cloud in the 3D view", &colored_cloud_);
+        if (colored_cloud_) {
+            changed |= ImGui::Checkbox("unseen points (grey)", &unseen_);
+            ImGui::SliderFloat("3D point size (px)", &cloud_size_, 1.0f, 10.0f);
+        }
         need_ |= changed;
     }
 
@@ -300,7 +313,7 @@ class AugmentedRealityDisplay : public ImageDisplay
         edges_dirty_ = true;
     }
 
-    void update(const Context& ctx) override
+    void update(Scene& scene, const Context& ctx) override
     {
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -319,6 +332,22 @@ class AugmentedRealityDisplay : public ImageDisplay
         if (need_ && frame_.ok) {
             need_ = false;
             compose(ctx);
+        }
+        if (!colored_cloud_) {
+            return;
+        }
+        CloudStyle style;
+        style.color = CloudColor::Rgb;
+        style.size = cloud_size_;
+        for (auto& c : clouds_) {
+            if (!c.colored.empty()) {
+                c.buffer = std::make_unique<GpuBuffer<CloudVertex>>();
+                c.buffer->upload(c.colored);
+                c.colored = {};
+            }
+            if (c.buffer && c.placed_in == ctx.fixed_frame) {
+                scene.cloud(*c.buffer, c.fixed_T_cloud.matrix(), style);
+            }
         }
     }
 
@@ -361,6 +390,7 @@ class AugmentedRealityDisplay : public ImageDisplay
         float u, v, z, value;
         std::uint32_t line;
         std::uint32_t cloud;
+        std::uint32_t index; // in its cloud
     };
 
     // Projects the clouds into the image and draws them into overlay_ (and the edges for the
@@ -419,6 +449,8 @@ class AugmentedRealityDisplay : public ImageDisplay
                 continue;
             }
             const Iso cam_T_cloud = fixed_T_cam->inverse() * *fixed_T_cloud;
+            clouds_[k].fixed_T_cloud = *fixed_T_cloud;
+            clouds_[k].placed_in = ctx.fixed_frame;
             for (std::size_t i = 0; i < c.points.size(); ++i) {
                 const auto& pt = c.points[i];
                 const Vec3 p = cam_T_cloud * Vec3(pt.x, pt.y, pt.z);
@@ -448,7 +480,7 @@ class AugmentedRealityDisplay : public ImageDisplay
                 const float value = color_ == kIntensity ? pt.value
                                     : color_ == kHeight  ? (*fixed_T_cloud * Vec3(pt.x, pt.y, pt.z)).z()
                                                          : p.z();
-                proj.push_back({ std::min(u * su, ow - 0.01f), std::min(v * sv, oh - 0.01f), p.z(), value, c.line[i], static_cast<std::uint32_t>(k) });
+                proj.push_back({ std::min(u * su, ow - 0.01f), std::min(v * sv, oh - 0.01f), p.z(), value, c.line[i], static_cast<std::uint32_t>(k), static_cast<std::uint32_t>(i) });
             }
         }
 
@@ -484,6 +516,10 @@ class AugmentedRealityDisplay : public ImageDisplay
             const float z = proj[k].z;
             visible[k] = z <= above[i] * 1.05f + 0.05f || z <= below[i] * 1.05f + 0.05f;
             hidden += !visible[k];
+        }
+
+        if (colored_cloud_) {
+            colorClouds(proj, visible, su, sv);
         }
 
         std::vector<std::uint8_t> rgba(static_cast<std::size_t>(ow) * oh * 4, 0);
@@ -588,6 +624,50 @@ class AugmentedRealityDisplay : public ImageDisplay
         overlay_->upload(ow, oh, rgba);
     }
 
+    // Each cloud's points with the image's colour (packed for CloudColor::Rgb) where the camera
+    // sees them; grey, or dropped, elsewhere.
+    void colorClouds(const std::vector<Projected>& proj, const std::vector<std::uint8_t>& visible, float su, float sv)
+    {
+        constexpr float kGrey = 110.0f * 65536.0f + 110.0f * 256.0f + 110.0f;
+        std::vector<std::vector<float>> color(clouds_.size());
+        for (std::size_t k = 0; k < clouds_.size(); ++k) {
+            if (clouds_[k].cloud) {
+                color[k].assign(clouds_[k].cloud->points.size(), -1.0f);
+            }
+        }
+        for (std::size_t n = 0; n < proj.size(); ++n) {
+            if (!visible[n]) {
+                continue;
+            }
+            const Projected& p = proj[n];
+            const int x = std::min(static_cast<int>(p.u / su), frame_.width - 1);
+            const int y = std::min(static_cast<int>(p.v / sv), frame_.height - 1);
+            const std::size_t i = static_cast<std::size_t>(y) * frame_.width + x;
+            // One channel: grey, as the pane shows it.
+            const std::vector<std::uint8_t>& rgba = frame_.rgba.empty() ? grey_ : frame_.rgba;
+            if (rgba.size() < (i + 1) * 4) {
+                continue;
+            }
+            color[p.cloud][p.index] = rgba[i * 4] * 65536.0f + rgba[i * 4 + 1] * 256.0f + rgba[i * 4 + 2];
+        }
+        for (std::size_t k = 0; k < clouds_.size(); ++k) {
+            Source& c = clouds_[k];
+            c.colored.clear();
+            c.buffer.reset();
+            if (!c.cloud) {
+                continue;
+            }
+            c.colored.reserve(c.cloud->points.size());
+            for (std::size_t i = 0; i < c.cloud->points.size(); ++i) {
+                if (color[k][i] >= 0.0f || unseen_) {
+                    CloudVertex v = c.cloud->points[i];
+                    v.value = color[k][i] >= 0.0f ? color[k][i] : kGrey;
+                    c.colored.push_back(v);
+                }
+            }
+        }
+    }
+
     // The image's edges (Sobel), grey on black, for the calibration check.
     void makeEdges()
     {
@@ -631,6 +711,11 @@ class AugmentedRealityDisplay : public ImageDisplay
         rclcpp::SubscriptionBase::SharedPtr sub;
         std::optional<Cloud> in;    // under mutex_
         std::optional<Cloud> cloud; // render thread
+        // The coloured cloud: to upload, uploaded, and its pose at the last compose.
+        std::vector<CloudVertex> colored;
+        std::unique_ptr<GpuBuffer<CloudVertex>> buffer;
+        Iso fixed_T_cloud = Iso::Identity();
+        std::string placed_in;
     };
 
     rclcpp::Node::SharedPtr node_;
@@ -651,6 +736,8 @@ class AugmentedRealityDisplay : public ImageDisplay
     bool show_occluded_;
     int window_;
     bool calibration_, wipe_, rectified_;
+    bool colored_cloud_, unseen_;
+    float cloud_size_;
     float split_ = 0.5f;
     bool need_ = false, edges_dirty_ = true;
     int out_w_ = 0, out_h_ = 0; // the overlay's size: the pane's image, last frame

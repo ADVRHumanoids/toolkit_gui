@@ -132,6 +132,9 @@ the stamp is missing.
 | `occlusion_window` | 7 | pixels: a point is occluded if points nearer by over 5 % lie both above and below it within this window. Larger hides more behind sparse scan lines, and bleeds at silhouettes |
 | `calibration` | `false` | calibration check: the image's edges, with the clouds' depth edges in magenta. With the right extrinsics they coincide |
 | `wipe` | `false` | plain image left of a split, overlay right; drag over the image to move it |
+| `colored_cloud` | `false` | the clouds in the 3D view, each point with the image's colour where the camera sees it (one-channel images: their grey) |
+| `colored_cloud_unseen` | `true` | the other points (out of the view, occluded) in grey; `false`: not drawn |
+| `colored_cloud_size` | 3 | 3D point size, in pixels |
 
 The overlay is drawn on the CPU at the pane's size, again on each image, cloud, CameraInfo, setting
 or pane size change.

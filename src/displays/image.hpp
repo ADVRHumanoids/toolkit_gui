@@ -65,7 +65,6 @@ class ImageDisplay : public Display
 
     void draw(Scene& scene, const Context& ctx) override
     {
-        (void)scene;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (pending_) {
@@ -79,15 +78,19 @@ class ImageDisplay : public Display
             dirty_ = false;
             upload();
         }
-        update(ctx);
+        update(scene, ctx);
         pane(ctx);
     }
 
   protected:
     // A new frame_ was taken. Render thread.
     virtual void framed() {}
-    // Before the pane is drawn, each frame. Render thread.
-    virtual void update(const Context& ctx) { (void)ctx; }
+    // Before the pane is drawn, each frame; it MAY draw in the 3D view. Render thread.
+    virtual void update(Scene& scene, const Context& ctx)
+    {
+        (void)scene;
+        (void)ctx;
+    }
     // Over the image, drawn at min (screen) with size, inside the pane's window.
     virtual void over(ImVec2 min, ImVec2 size)
     {
@@ -155,7 +158,7 @@ class ImageDisplay : public Display
             return;
         }
         const std::vector<std::uint8_t>* rgba = &frame_.rgba;
-        std::vector<std::uint8_t> grey;
+        grey_.clear();
         if (!frame_.values.empty()) {
             float lo = min_, hi = max_;
             if (autoscale_) {
@@ -168,15 +171,15 @@ class ImageDisplay : public Display
                 status_ += lo <= hi ? " (" + std::to_string(lo) + " to " + std::to_string(hi) + ")" : " (no finite value)";
             }
             const float span = hi > lo ? hi - lo : 1.0f;
-            grey.assign(frame_.values.size() * 4, 255);
+            grey_.assign(frame_.values.size() * 4, 255);
             for (std::size_t k = 0; k < frame_.values.size(); ++k) {
                 const float v = frame_.values[k];
                 // NaN, inf: black.
                 const auto g = std::isfinite(v) ? static_cast<std::uint8_t>(255.0f * std::clamp((v - lo) / span, 0.0f, 1.0f))
                                                 : std::uint8_t{ 0 };
-                grey[k * 4] = grey[k * 4 + 1] = grey[k * 4 + 2] = g;
+                grey_[k * 4] = grey_[k * 4 + 1] = grey_[k * 4 + 2] = g;
             }
-            rgba = &grey;
+            rgba = &grey_;
         }
         if (!texture_) {
             texture_ = std::make_unique<GpuTexture>();
@@ -331,6 +334,7 @@ class ImageDisplay : public Display
     Frame frame_;
     bool dirty_ = false;
     std::unique_ptr<GpuTexture> texture_;
+    std::vector<std::uint8_t> grey_; // RGBA of a one-channel frame_, as shown
     float aspect_ = 0.75f; // height / width
 
   private:

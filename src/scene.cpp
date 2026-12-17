@@ -46,6 +46,10 @@ void main() {
     float s = u_mode == 1 ? world.z : a_point.w;
     float t = (s - u_range.x) / max(u_range.y - u_range.x, 1e-6);
     vec3 c = u_mode == 0 ? u_color.rgb : rainbow(1.0 - t);
+    if (u_mode == 3) {
+        int v = int(a_point.w + 0.5);
+        c = vec3((v >> 16) & 255, (v >> 8) & 255, v & 255) / 255.0;
+    }
     v_color = vec4(c, u_alpha);
 }
 )";
