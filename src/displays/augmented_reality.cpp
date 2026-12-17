@@ -144,19 +144,17 @@ std::string infoTopic(std::string topic)
     return (slash == std::string::npos ? std::string() : topic.substr(0, slash)) + "/camera_info";
 }
 
-bool compressedTopic(const YAML::Node& cfg)
+bool compressedTopic(const std::string& topic)
 {
-    const auto topic = get<std::string>(cfg, "topic", "");
     const std::string suffix = "/compressed";
-    const bool by_name = topic.size() >= suffix.size() && topic.compare(topic.size() - suffix.size(), suffix.size(), suffix) == 0;
-    return get<bool>(cfg, "compressed", by_name);
+    return topic.size() >= suffix.size() && topic.compare(topic.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
 class AugmentedRealityDisplay : public ImageDisplay
 {
   public:
     explicit AugmentedRealityDisplay(const YAML::Node& cfg)
-      : ImageDisplay(cfg, compressedTopic(cfg))
+      : ImageDisplay(cfg, get<bool>(cfg, "compressed", compressedTopic(get<std::string>(cfg, "topic", ""))))
       , info_topic_(get<std::string>(cfg, "camera_info", infoTopic(get<std::string>(cfg, "topic", ""))))
       , channel_(get<std::string>(cfg, "channel", "intensity"))
       , size_(get<float>(cfg, "size", 3.0f))
@@ -192,6 +190,10 @@ class AugmentedRealityDisplay : public ImageDisplay
   protected:
     void subscribe(const rclcpp::Node::SharedPtr& node) override
     {
+        // A topic picked or typed: raw or compressed by its name, unless the preset says.
+        if (!cfg_["compressed"]) {
+            compressed_ = compressedTopic(topic_);
+        }
         ImageDisplay::subscribe(node);
         node_ = node;
         info_sub_ = node->create_subscription<sensor_msgs::msg::CameraInfo>(
@@ -239,7 +241,7 @@ class AugmentedRealityDisplay : public ImageDisplay
         ImageDisplay::settings();
         ImGui::SeparatorText("augmented reality");
         bool resubscribe = false;
-        if (ImGui::InputText("camera_info", info_buf_, sizeof(info_buf_), ImGuiInputTextFlags_EnterReturnsTrue)) {
+        if (topicField("camera_info", info_buf_, sizeof(info_buf_), { "sensor_msgs/msg/CameraInfo" })) {
             info_topic_ = info_buf_;
             resubscribe = true;
         }
@@ -247,8 +249,7 @@ class AugmentedRealityDisplay : public ImageDisplay
             ImGui::PushID(static_cast<int>(k));
             char buf[256];
             std::snprintf(buf, sizeof(buf), "%s", clouds_[k].topic.c_str());
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.65f);
-            if (ImGui::InputText("##cloud", buf, sizeof(buf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+            if (topicField("cloud", buf, sizeof(buf), { "sensor_msgs/msg/PointCloud2" })) {
                 clouds_[k].topic = buf;
                 resubscribe = true;
             }
@@ -256,8 +257,6 @@ class AugmentedRealityDisplay : public ImageDisplay
             if (ImGui::SmallButton("x")) {
                 remove_ = static_cast<int>(k);
             }
-            ImGui::SameLine();
-            ImGui::TextDisabled("cloud");
             ImGui::PopID();
         }
         if (ImGui::SmallButton("+ cloud")) {

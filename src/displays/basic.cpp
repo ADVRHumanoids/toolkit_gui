@@ -1,4 +1,5 @@
 // Display base, and the displays without heavy data: Grid, TF, Path, Odometry.
+#include "add_display.hpp"
 #include "displays/covariance.hpp"
 #include "displays/display.hpp"
 
@@ -86,6 +87,22 @@ rclcpp::QoS Display::qos(rclcpp::QoS fallback) const
     return out;
 }
 
+bool Display::topicField(const char* label, char* buf, std::size_t size, const std::vector<std::string>& msg_types)
+{
+    ImGui::PushID(label);
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - ImGui::GetFrameHeight() - style.ItemInnerSpacing.x);
+    bool done = ImGui::InputText("##input", buf, size, ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+    if (node_) {
+        done |= topicCombo("##topics", *node_, msg_types, buf, size);
+    }
+    ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+    ImGui::TextUnformatted(label);
+    ImGui::PopID();
+    return done;
+}
+
 bool Display::panel(const Context& ctx)
 {
     (void)ctx;
@@ -118,8 +135,7 @@ bool Display::panel(const Context& ctx)
         }
     }
     if (open) {
-        if (has_topic_ &&
-            ImGui::InputText("topic", topic_buf_, sizeof(topic_buf_), ImGuiInputTextFlags_EnterReturnsTrue)) {
+        if (has_topic_ && topicField("topic", topic_buf_, sizeof(topic_buf_), msgTypesOf(get<std::string>(cfg_, "type", "")))) {
             topic_ = topic_buf_;
             sub_.reset();
             clear();

@@ -128,6 +128,46 @@ YAML::Node config(rclcpp::Node& node,
 
 } // namespace
 
+std::vector<std::string> msgTypesOf(const std::string& display_type)
+{
+    if (display_type == "AugmentedReality") {
+        return { "sensor_msgs/msg/Image", "sensor_msgs/msg/CompressedImage" };
+    }
+    for (const auto& t : kTypes) {
+        if (display_type == t.type && t.msg) {
+            return { t.msg };
+        }
+    }
+    return {};
+}
+
+bool topicCombo(const char* id, rclcpp::Node& node, const std::vector<std::string>& msg_types, char* buf, std::size_t size)
+{
+    bool picked = false;
+    if (ImGui::BeginCombo(id, "", ImGuiComboFlags_NoPreview | ImGuiComboFlags_HeightLarge)) {
+        // Read while open: the graph changes.
+        bool any = false;
+        for (const auto& [topic, types] : node.get_topic_names_and_types()) {
+            const bool ok = msg_types.empty() || std::any_of(types.begin(), types.end(), [&](const std::string& t) {
+                                return std::find(msg_types.begin(), msg_types.end(), t) != msg_types.end();
+                            });
+            if (!ok) {
+                continue;
+            }
+            any = true;
+            if (ImGui::Selectable(topic.c_str(), topic == buf)) {
+                std::snprintf(buf, size, "%s", topic.c_str());
+                picked = true;
+            }
+        }
+        if (!any) {
+            ImGui::TextDisabled("no topic of this type");
+        }
+        ImGui::EndCombo();
+    }
+    return picked;
+}
+
 float addDisplayButtonHeight()
 {
     return 1.4f * ImGui::GetFrameHeight();

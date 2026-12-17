@@ -50,7 +50,9 @@ menu) removes it. Added and removed displays last until the viewer exits: preset
 
 `Grid`, `TF`, `RobotModel` (URDF on a topic, meshes via `package://`), `PointCloud2`, `Path`,
 `Odometry`, `GridMap`, `Map`, `Marker`, `MarkerArray`, `Image`, `CompressedImage`, `AugmentedReality`, `Plot`, and the `SetGoal` tool. Every display takes `name`, `enabled` and,
-when it subscribes, `topic` and `qos` (`reliability`, `durability`, `depth`). Colours are
+when it subscribes, `topic` and `qos` (`reliability`, `durability`, `depth`). In the panel, a topic
+is typed (Enter applies it) or picked from the arrow's list of the graph's topics of the display's
+message types. Colours are
 `[r, g, b]` in 0-255. `PointCloud2`'s `style`: `points` (`pixels`), `flat_squares`, `boxes` or
 `spheres` (`size` in metres).
 

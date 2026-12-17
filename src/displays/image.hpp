@@ -322,7 +322,7 @@ class ImageDisplay : public Display
     }
 
   protected:
-    const bool compressed_;
+    bool compressed_;
     bool autoscale_;
     float min_, max_;
     float width_; // first pane width (pixels)

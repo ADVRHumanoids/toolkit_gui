@@ -104,6 +104,9 @@ class Display
     virtual void clear() {}
     virtual void settings() {}
     bool hasTopic() const { return has_topic_; }
+    // A topic input field with a drop-down of the graph's topics of these message types (any if
+    // empty). True: entered or picked, in buf.
+    bool topicField(const char* label, char* buf, std::size_t size, const std::vector<std::string>& msg_types);
 
     // QoS of the config (reliability, durability, depth) over the display's default.
     rclcpp::QoS qos(rclcpp::QoS fallback) const;
